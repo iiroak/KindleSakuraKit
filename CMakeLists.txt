@@ -9,12 +9,12 @@ set(CMAKE_C_EXTENSIONS OFF)
 option(SK_BUILD_SHARED "Build a shared library for FFI clients" ON)
 option(SK_FBINK "Build the Kindle FBInk adapter and demonstration" OFF)
 
-set(SK_SOURCES src/sakurakit.c src/panel.c src/input.c src/raster.c src/layout.c src/device.c src/mem.c src/prefetch.c)
+set(SK_SOURCES src/sakurakit.c src/panel.c src/input.c src/raster.c src/layout.c src/device.c src/mem.c src/prefetch.c src/loop.c src/power.c)
 add_library(sakurakit STATIC ${SK_SOURCES})
 set_target_properties(sakurakit PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(sakurakit PUBLIC include)
 install(TARGETS sakurakit)
-install(FILES include/sakurakit.h include/sk_panel.h include/sk_input.h include/sk_raster.h include/sk_layout.h include/sk_device.h include/sk_mem.h include/sk_prefetch.h
+install(FILES include/sakurakit.h include/sk_panel.h include/sk_input.h include/sk_raster.h include/sk_layout.h include/sk_device.h include/sk_mem.h include/sk_prefetch.h include/sk_loop.h include/sk_power.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(FILES LICENSE NOTICE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/KindleSakuraKit)
 if(SK_BUILD_SHARED)
@@ -61,7 +61,7 @@ if(BUILD_TESTING)
         add_test(NAME bench COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/bench.py" $<TARGET_FILE:sakura-bench>)
     endif()
-    foreach(name core panel input raster layout device mem prefetch)
+    foreach(name core panel input raster layout device mem prefetch loop power)
         add_executable(test-${name} tests/${name}.c)
         target_link_libraries(test-${name} PRIVATE sakurakit)
         add_test(NAME ${name} COMMAND test-${name})
