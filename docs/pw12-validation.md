@@ -75,4 +75,4 @@ Observaciones:
 ## Notas de convivencia y pendientes
 
 - Escribir directamente en `/dev/fb0` mientras Xorg/`KPPMainApp` sigue activo funciona, pero deja restos en regiones que Xorg no repinta hasta que se actualiza la ventana (observado en la franja superior de reloj tras restaurar Home). Una app real debe tomar acceso exclusivo al panel o coordinar el repintado al salir.
-- Pendiente: re-verificar `sk-pw12-probe` (coordenada `y` tras `EVIOCGABS`/`EVIOCGMTSLOTS`) con el PW12 despierto, pruebas de suspensión/reanudación física, consumo energético prolongado en batería, compilación ARM opcional de `SK_IMAGE`/`SK_TEXT` e integración opcional `platform/sakurakit` en `SakuraReader`.
+- Pendiente: re-verificar `sk-pw12-probe` (coordenada `y` tras `EVIOCGABS`/`EVIOCGMTSLOTS`) y ejecutar en vivo `sk-pw12-reader` (`examples/pw12_reader.c`, ya compilado para ARMv7 musl) una vez que se desactive USB SSH en Jobman y se reactive Wi-Fi SSH; pruebas de suspensión/reanudación física, consumo energético prolongado en batería, compilación ARM opcional de `SK_IMAGE`/`SK_TEXT` e integración opcional `platform/sakurakit` en `SakuraReader`.
