@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: GPL-3.0-only
--- LuaJIT binding for include/sakurakit.h, ABI 1.
+-- LuaJIT binding for sakurakit.h, sk_input.h, sk_raster.h and sk_panel.h, ABI 1.
 local ffi = require("ffi")
 local jit = require("jit")
 
@@ -16,12 +16,47 @@ int sk_fill(sk_surface *, int32_t, int32_t, uint32_t, uint32_t, uint8_t);
 int sk_blit(sk_surface *, int32_t, int32_t, uint32_t, uint32_t,
             const uint8_t *, size_t, uint32_t);
 int sk_present(sk_surface *, int, sk_submit_fn, void *);
+
+typedef struct sk_gray8 {
+    const uint8_t *pixels;
+    size_t size;
+    uint32_t width, height, stride;
+} sk_gray8;
+int sk_raster_fit(const sk_gray8 *, const sk_rect *, int, uint32_t, uint32_t, sk_rect *);
+int sk_raster_draw(sk_surface *, const sk_gray8 *, const sk_rect *, int32_t, int32_t,
+                   uint32_t, uint32_t, int, unsigned);
+
+typedef struct sk_panel sk_panel;
+sk_panel *sk_panel_create(uint32_t, uint32_t, uint32_t);
+void sk_panel_destroy(sk_panel *);
+int sk_panel_set_ghosting(sk_panel *, uint32_t);
+int sk_panel_present(sk_panel *, sk_surface *, int);
+const uint8_t *sk_panel_pixels(const sk_panel *);
+int sk_panel_last(const sk_panel *, sk_rect *, int *);
+int sk_panel_save(const sk_panel *, const char *);
+
+typedef struct sk_input sk_input;
+typedef struct sk_input_config { uint32_t slop_px, hold_ms, swipe_px, swipe_ms; } sk_input_config;
+typedef struct sk_gesture {
+    int type;
+    int32_t x, y, dx, dy;
+    uint32_t scale_milli;
+} sk_gesture;
+sk_input *sk_input_create(const sk_input_config *);
+void sk_input_destroy(sk_input *);
+int sk_input_feed(sk_input *, int, uint64_t, int32_t, int32_t, uint64_t, sk_gesture *);
+uint32_t sk_input_timeout(const sk_input *, uint64_t);
 ]]
 
 local C = ffi.load("sakurakit")
 assert(C.sk_abi_version() == 1, "KindleSakuraKit requires ABI 1")
 
-local kit = { UI = 0, PAGE = 1, CLEAN = 2, OK = 0, IDLE = 1 }
+local kit = {
+    UI = 0, PAGE = 1, CLEAN = 2, OK = 0, IDLE = 1,
+    DOWN = 1, MOVE = 2, UP = 3, TICK = 4, CANCEL = 5,
+    TAP = 1, HOLD = 2, PAN = 3, SWIPE = 4, PAN_END = 5,
+    PINCH = 6, PINCH_END = 7, CANCELLED = 8,
+}
 local Surface = {}
 Surface.__index = Surface
 
@@ -69,16 +104,38 @@ end
 
 -- Accept only byte storage of known size, never a bare pointer.
 local bytes = ffi.typeof("uint8_t[?]")
+local function byte_count(data)
+    if type(data) == "string" then return #data end
+    assert(ffi.istype(bytes, data), "expected a string or uint8_t[?] array")
+    return ffi.sizeof(data)
+end
+
 function Surface:blit(x, y, w, h, data, stride)
-    local size
-    if type(data) == "string" then
-        size = #data
-    else
-        assert(ffi.istype(bytes, data), "expected a string or uint8_t[?] array")
-        size = ffi.sizeof(data)
-    end
     return checked(C.sk_blit(handle(self), coord(x), coord(y), uint(w), uint(h),
-        data, size, uint(stride or w)))
+        data, byte_count(data), uint(stride or w)))
+end
+
+-- Draw one image, centered by default. The caller clears margins as needed.
+function Surface:draw_gray(data, w, h, options)
+    local opt = options or {}
+    local angle = integer(opt.degrees or 0, 0, 270)
+    local flags = (opt.bilinear and 1 or 0) + (opt.dither and 2 or 0)
+    local img = ffi.new("sk_gray8", data, byte_count(data), uint(w), uint(h), uint(opt.stride or w))
+    local crop = opt.crop
+    if crop then
+        crop = ffi.new("sk_rect", uint(crop.x), uint(crop.y), uint(crop.width), uint(crop.height))
+    end
+    local dst = opt.dest
+    if not dst then
+        local sw, sh = self:size()
+        dst = ffi.new("sk_rect")
+        checked(C.sk_raster_fit(img, crop, angle, sw, sh, dst))
+    end
+    local status = C.sk_raster_draw(handle(self), img, crop, coord(dst.x), coord(dst.y),
+        uint(dst.width), uint(dst.height), angle, flags)
+    -- img.pixels is a borrowed pointer. Keep the original owner alive through the call.
+    assert(data ~= nil)
+    return checked(status)
 end
 
 -- submit(pixels, stride, area, mode) borrows pixels for this call only.
@@ -108,5 +165,104 @@ end
 
 -- A traced C call must never re-enter the Lua VM through an FFI callback.
 jit.off(Surface.present, true)
+
+local Panel = {}
+Panel.__index = Panel
+-- Keep the byte count and its corresponding native allocation inseparable.
+local panels = setmetatable({}, { __mode = "k" })
+local function panel_data(self)
+    return assert(panels[self], "panel is closed")
+end
+
+function kit.panel(width, height, ghost)
+    if ghost == nil then ghost = 0 end
+    local ptr = C.sk_panel_create(uint(width), uint(height), integer(ghost, 0, 100))
+    assert(ptr ~= nil, "could not allocate KindleSakuraKit panel")
+    local panel = setmetatable({}, Panel)
+    panels[panel] = { ptr = ffi.gc(ptr, C.sk_panel_destroy), size = width * height }
+    return panel
+end
+
+function Panel:close()
+    if panels[self] then
+        C.sk_panel_destroy(ffi.gc(panels[self].ptr, nil))
+        panels[self] = nil
+    end
+end
+
+function Panel:set_ghosting(percent)
+    return checked(C.sk_panel_set_ghosting(panel_data(self).ptr, integer(percent, 0, 100)))
+end
+
+function Panel:present(surface, intent)
+    assert(getmetatable(surface) == Surface, "expected a surface")
+    return checked(C.sk_panel_present(panel_data(self).ptr, handle(surface),
+        integer(intent, kit.UI, kit.CLEAN)))
+end
+
+function Panel:pixels()
+    local panel = panel_data(self)
+    return ffi.string(C.sk_panel_pixels(panel.ptr), panel.size)
+end
+
+function Panel:last()
+    local area, mode = ffi.new("sk_rect"), ffi.new("int[1]")
+    if checked(C.sk_panel_last(panel_data(self).ptr, area, mode)) == kit.IDLE then return nil end
+    return { mode = mode[0], area = { x = area.x, y = area.y, width = area.width, height = area.height } }
+end
+
+function Panel:save(path)
+    assert(type(path) == "string" and not path:find("\0", 1, true), "expected a path without NUL")
+    return checked(C.sk_panel_save(panel_data(self).ptr, path))
+end
+
+local Input = {}
+Input.__index = Input
+
+local function uint64(n)
+    if type(n) == "cdata" and ffi.istype("uint64_t", n) then return n end
+    return integer(n, 0, 9007199254740991)
+end
+
+function kit.input(config)
+    local cfg
+    if config ~= nil then
+        assert(type(config) == "table", "expected an input configuration")
+        cfg = ffi.new("sk_input_config", {uint(config.slop_px), uint(config.hold_ms),
+            uint(config.swipe_px), uint(config.swipe_ms)})
+    end
+    local ptr = C.sk_input_create(cfg)
+    assert(ptr ~= nil, "invalid input configuration or allocation failed")
+    return setmetatable({ _ptr = ffi.gc(ptr, C.sk_input_destroy), _out = ffi.new("sk_gesture") }, Input)
+end
+
+function Input:close()
+    if self._ptr then
+        C.sk_input_destroy(ffi.gc(self._ptr, nil))
+        self._ptr = nil
+    end
+end
+
+function Input:timeout(ms)
+    local timeout = C.sk_input_timeout(assert(self._ptr, "input is closed"), uint64(ms))
+    if timeout ~= 4294967295 then return timeout end
+    return nil
+end
+
+function Input:feed(action, id, x, y, ms)
+    local g = self._out
+    local status = checked(C.sk_input_feed(assert(self._ptr, "input is closed"),
+        integer(action, kit.DOWN, kit.CANCEL), uint64(id), coord(x), coord(y), uint64(ms), g))
+    if status == kit.IDLE then return nil end
+    return { type = g.type, x = g.x, y = g.y, dx = g.dx, dy = g.dy, scale_milli = g.scale_milli }
+end
+
+function Input:tick(ms)
+    return self:feed(kit.TICK, 0, 0, 0, ms)
+end
+
+function Input:cancel(ms)
+    return self:feed(kit.CANCEL, 0, 0, 0, ms)
+end
 
 return kit

@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Owned grayscale surfaces for KindleSakuraKit ABI 1. Build the C library first.
+//! Grayscale surfaces, simulated displays and input gestures for KindleSakuraKit ABI 1. Build the C library first.
 //! Set SK_LIB_DIR to the absolute directory containing libsakurakit.a if needed.
 use std::ffi::{c_int, c_void};
 use std::io;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::ptr::NonNull;
 use std::slice;
+
+mod input;
+mod panel;
+mod raster;
+pub use input::{Action, Gesture, GestureKind, Input, InputConfig};
+pub use panel::{Panel, Update};
+pub use raster::{Gray8, Transform};
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,6 +28,17 @@ pub enum Mode {
     Ui = 0,
     Page = 1,
     Clean = 2,
+}
+
+impl Mode {
+    fn from_native(code: c_int) -> io::Result<Self> {
+        match code {
+            0 => Ok(Self::Ui),
+            1 => Ok(Self::Page),
+            2 => Ok(Self::Clean),
+            _ => Err(io::ErrorKind::InvalidData.into()),
+        }
+    }
 }
 
 /// The entire surface, including pixels outside the region to refresh.
@@ -77,12 +95,7 @@ unsafe extern "C" fn send_frame<F: FnMut(Frame<'_>) -> io::Result<()>>(
     // sk_present synchronously borrows the matching Submission<F> once.
     let state = unsafe { &mut *user.cast::<Submission<F>>() };
     state.result = catch_unwind(AssertUnwindSafe(|| {
-        let mode = match mode {
-            0 => Mode::Ui,
-            1 => Mode::Page,
-            2 => Mode::Clean,
-            _ => return Err(io::ErrorKind::InvalidData.into()),
-        };
+        let mode = Mode::from_native(mode)?;
         // ABI 1 supplies a tightly packed buffer and a valid rect for this call.
         (state.submit)(Frame {
             pixels: unsafe { slice::from_raw_parts(pixels, state.len) },
@@ -104,21 +117,28 @@ pub struct Surface {
     len: usize,
 }
 
+fn check_abi() -> io::Result<()> {
+    if unsafe { sk_abi_version() } != 1 {
+        return Err(io::ErrorKind::Unsupported.into());
+    }
+    Ok(())
+}
+
+fn surface_len(width: u32, height: u32) -> io::Result<usize> {
+    check_abi()?;
+    let size = u64::from(width) * u64::from(height);
+    if size == 0 || size > 16 * 1024 * 1024 {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    Ok(size as usize)
+}
+
 impl Surface {
     pub fn new(width: u32, height: u32, interval: u32) -> io::Result<Self> {
-        if unsafe { sk_abi_version() } != 1 {
-            return Err(io::ErrorKind::Unsupported.into());
-        }
-        let size = u64::from(width) * u64::from(height);
-        if size == 0 || size > 16 * 1024 * 1024 {
-            return Err(io::ErrorKind::InvalidInput.into());
-        }
+        let len = surface_len(width, height)?;
         let raw = NonNull::new(unsafe { sk_create(width, height, interval) })
             .ok_or(io::ErrorKind::OutOfMemory)?;
-        Ok(Self {
-            raw,
-            len: size as usize,
-        })
+        Ok(Self { raw, len })
     }
 
     pub fn pixels(&self) -> &[u8] {
