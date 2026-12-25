@@ -67,13 +67,32 @@ Observaciones:
   - Térmico: `panel_millic: 27200` (27.2 °C), `battery_millic: 28100` (28.1 °C).
   - Luz frontal: `level: 43 %` (`889/2047`), `warmth: 55 %` (`1118/2047`).
 - **`sk_touch_open(NULL, 1272, 1696)`**: autodetectó `/dev/input/event1` (`pt_mt`, `ABS_MT_SLOT`, `ABS_MT_TRACKING_ID`, `ABS_MT_POSITION_X`/`Y`, rango exacto `0..1271 × 0..1695`).
-- **Dos bugs reales detectados y corregidos en hardware**:
+- **Tres bugs reales detectados y corregidos en hardware**:
   1. **ABI de `input_event` en ARMv7 musl (Y2038)**: `musl` define `struct input_event` de 24 bytes (`time_t` de 64 bits), mientras el kernel `5.15.41-lab126` (`armv7l`) escribe eventos de 16 bytes. Corregido en `src/touch.c` con `sk_kinput_event` y `_Static_assert`.
-  2. **Supresión de ejes duplicados en Linux MT Type B**: tras un toque previo en `y=848`, el kernel omitió `ABS_MT_POSITION_Y` en el siguiente gesto y `sk_touch` mantenía `raw_y=0`. Tras el fix de ABI, `SWIPE left` (`1017,848 → 254,848`) se reconoció con **`dx=-763` exacto al píxel y `elapsed_ms=253`** (`duration_ms=250`), pero `y=0`. Se añadió inicialización de ejes con `EVIOCGABS` y `EVIOCGMTSLOTS` en `sk_touch_open`.
+  2. **Supresión de ejes duplicados en Linux MT Type B**: tras un toque previo en `y=848`, el kernel omitió `ABS_MT_POSITION_Y` en el siguiente gesto y `sk_touch` mantenía `raw_y=0`. Tras el fix de ABI, `SWIPE left` (`1017,848 → 254,848`) se reconoció con **`dx=-763` exacto al píxel y `elapsed_ms=253`** (`duration_ms=250`), pero `y=0`. Se añadió inicialización de ejes con `EVIOCGABS` y `EVIOCGMTSLOTS` en `src/touch.c` (`sk_touch_open`).
   3. **Pérdida de eventos en `sk_touch_poll()` tras `return SK_OK`**: cuando un único `read()` entregaba varios paquetes (p. ej. `PAN` + `UP`), retornar de inmediato descartaba los eventos restantes del arreglo local `evs[16]`. Corregido almacenando el búfer pendiente dentro de `sk_touch` y validado con `test_poll_pipe()` (`TAP`, `SWIPE` con `ABS_MT_POSITION_Y` omitido y `HOLD` por temporizador).
+- **Re-verificación en vivo tras los 3 fixes (`sk-pw12-probe --ready`)**:
+  - `TAP` en `(0.50, 0.72)`: `status: 0`, `type: "TAP"`, `x: 636, y: 1220, dx: 0, dy: 0, elapsed_ms: 239` (exacto).
+  - `SWIPE left` #1 (`--final`): `status: 0`, `type: "SWIPE"`, `x: 254, y: 848, dx: -763, dy: 0, elapsed_ms: 459` (exacto).
+  - `SWIPE left` #2 consecutivo (`--final`, `y=848` sin cambios): `status: 0`, `type: "SWIPE"`, `x: 254, y: 848, dx: -763, dy: 0, elapsed_ms: 409` (**`y=848` conservado**, sin caer a `0`).
+  - Lecturas `sysfs` en la misma sesión: batería `65 %` (`charging: 0`, `present: 1`, `critical: 0`), térmico `panel_millic: 29800–30700` (`battery_millic: 28500`), luz frontal `level: 43 %`, `warmth: 55 %`.
 - **Verificación de `ksc snap` actualizado**: tras el fix en `KindleScreenControl`, tanto `--preset agent` como `--preset fast` reportan correctamente `screen_width: 1272, screen_height: 1696`.
+
+## Validación en vivo del lector autónomo (`sk-pw12-reader`)
+
+Ejecutado en el PW12 (`examples/pw12_reader.c`, binario estático ARMv7 musl) combinando FBInk, `sk_touch`, `sk_power` (`sysfs`), caché LRU `sk_cache`, `sk_prefetch`, `sk_raster`, `sk_ui` y barra de progreso diferencial:
+
+- **Inspección visual con `ksc snap --preset agent`** (3 páginas verificadas visualmente):
+  - **Página 1/8**: cabecera `EXIT` + `SAKURAKIT | BAT 65% | FL 43%` (valores reales de `sysfs`), viñeta superior de semitono con bocadillo, dos viñetas inferiores y pie `PAGE 1 / 8` con barra de progreso en 1/8.
+  - **Página 2/8** (tras `ksc act tap 0.80 0.50 --norm`): cambio limpio de contenido, proporciones de viñetas y radio del círculo, `PAGE 2 / 8` y barra en 2/8.
+  - **Página 3/8** (tras `ksc act swipe left`): cambio limpio de contenido y semitono, `PAGE 3 / 8` y barra en 3/8.
+- **Flujo completo automatizado (`Page 1 → tap → Page 2 → swipe left → Page 3 → tap EXIT`, `--max-seconds 25 --max-events 4`)**:
+  - Salida limpia en **`5 s`** con `EXIT=0` (antes del timeout de 25 s) al pulsar `EXIT` en `(0.06, 0.03)`.
+  - JSON exacto: `{"ok":true,"pages_shown":3,"final_page":3,"gestures":3,"cache_hits":2,"cache_misses":4,"cache_evictions":0,"clean_refreshes":1,"page_refreshes":2,"ui_refreshes":0}`.
+  - La captura final tras restaurar Home (`lipc-set-prop com.lab126.appmgrd start app://com.lab126.booklet.home`) confirmó la pantalla `Inicio` intacta y `/tmp/ksk-test` eliminado.
 
 ## Notas de convivencia y pendientes
 
 - Escribir directamente en `/dev/fb0` mientras Xorg/`KPPMainApp` sigue activo funciona, pero deja restos en regiones que Xorg no repinta hasta que se actualiza la ventana (observado en la franja superior de reloj tras restaurar Home). Una app real debe tomar acceso exclusivo al panel o coordinar el repintado al salir.
-- Pendiente: re-verificar `sk-pw12-probe` (coordenada `y` tras `EVIOCGABS`/`EVIOCGMTSLOTS`) y ejecutar en vivo `sk-pw12-reader` (`examples/pw12_reader.c`, ya compilado para ARMv7 musl) una vez que se desactive USB SSH en Jobman y se reactive Wi-Fi SSH; pruebas de suspensión/reanudación física, consumo energético prolongado en batería, compilación ARM opcional de `SK_IMAGE`/`SK_TEXT` e integración opcional `platform/sakurakit` en `SakuraReader`.
+- Al enviar gestos de prueba automatizados con `ksc`, verificar primero mediante `ksc snap` que overlays como Jobman estén cerrados (un `swipe left` en `y=848` con la pantalla de SSH de Jobman abierta pulsa el conmutador y cambia a USB SSH).
+- Pendiente: pruebas de suspensión/reanudación física, consumo energético prolongado en batería, compilación ARM opcional de `SK_IMAGE`/`SK_TEXT` e integración opcional `platform/sakurakit` en `SakuraReader`.
