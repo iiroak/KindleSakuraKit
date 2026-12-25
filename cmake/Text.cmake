@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-3.0-only
+option(SK_TEXT "Build the optional FreeType and HarfBuzz text module" OFF)
+if(SK_TEXT)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(SK_FONT_LIBS REQUIRED IMPORTED_TARGET freetype2 harfbuzz>=2.0)
+    add_library(sakurakit_text src/text.c)
+    target_include_directories(sakurakit_text PUBLIC include)
+    target_link_libraries(sakurakit_text PUBLIC sakurakit PRIVATE PkgConfig::SK_FONT_LIBS)
+    install(TARGETS sakurakit_text)
+    install(FILES include/sk_text.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+
+    if(BUILD_TESTING)
+        find_file(SK_TEXT_TEST_FONT DejaVuSans.ttf
+            PATHS /usr/share/fonts/truetype/dejavu /usr/share/fonts/dejavu)
+        if(NOT EXISTS "${SK_TEXT_TEST_FONT}")
+            message(FATAL_ERROR "Set SK_TEXT_TEST_FONT to DejaVuSans.ttf for the text tests")
+        endif()
+        add_executable(test-text tests/text.c)
+        target_link_libraries(test-text PRIVATE sakurakit_text)
+        add_test(NAME text COMMAND test-text "${SK_TEXT_TEST_FONT}")
+    endif()
+endif()

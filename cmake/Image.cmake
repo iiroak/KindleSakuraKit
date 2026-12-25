@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-only
+option(SK_IMAGE "Build optional JPEG, PNG and WebP decoder and viewer" OFF)
+if(SK_IMAGE)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(SK_CODECS REQUIRED IMPORTED_TARGET libturbojpeg>=2.1 libpng>=1.6 libwebp>=1.0)
+    add_library(sakurakit_image src/image.c)
+    target_include_directories(sakurakit_image PUBLIC include)
+    target_link_libraries(sakurakit_image PUBLIC sakurakit PRIVATE PkgConfig::SK_CODECS)
+    add_executable(sakura-page tools/page.c)
+    target_link_libraries(sakura-page PRIVATE sakurakit_image)
+    install(TARGETS sakurakit_image sakura-page)
+    install(FILES include/sk_image.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+    if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+        add_test(NAME image COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/image.py"
+            $<TARGET_FILE:sakura-page>)
+    endif()
+endif()
