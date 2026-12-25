@@ -2,11 +2,21 @@
 
 Biblioteca de tinta electrónica con una API en C para compartir entre aplicaciones. El primer objetivo es el Kindle Paperwhite de 12.ª generación en vertical. El núcleo funciona también en Linux sin dispositivo y sin KOReader.
 
-Esta versión inicial incluye superficies grises, presentación por regiones, una política de limpieza, clientes de LuaJIT y Rust, y un adaptador experimental para el panel mediante FBInk. Falta implementar entrada táctil, tipografía, gestión de energía y widgets. SakuraReader sigue funcionando con su motor actual.
+El núcleo incluye superficies grises, presentación por regiones, una política de limpieza, transformación de imágenes, gestos, controles básicos y un panel en memoria. La biblioteca C proporciona clientes de LuaJIT y Rust. El adaptador FBInk para el panel real sigue en pruebas. SakuraReader conserva su motor actual.
+
+| Necesidad | Módulo |
+|---|---|
+| Repetir una medición, guardar una captura y comparar JSON | [SakuraBench](docs/bench.md) |
+| Usar el ratón o probar eventos sin escritorio | [Emulador SDL3](docs/emulator.md) |
+| Detectar toques, pulsaciones, arrastre, deslizamiento y pellizco | [Gestos](docs/input.md) |
+| Centrar, recortar, ampliar, rotar y tramar píxeles grises | [Raster](docs/raster.md) |
+| Decodificar JPEG, PNG y WebP | [Imágenes](docs/image.md) |
+| Medir y dibujar texto UTF-8 | [Tipografía](docs/text.md) |
+| Calcular celdas visibles, detectar toques en listas y actualizar barras de progreso | [Disposición y progreso](include/sk_layout.h) |
 
 ## Probar en Linux
 
-Se necesita CMake 3.16 o posterior, un compilador C11, Rust con Cargo y LuaJIT. El núcleo C por separado solo necesita CMake y C11.
+Para la suite básica se necesita CMake 3.16 o posterior, un compilador C11, Python 3, Rust con Cargo y LuaJIT. Sin pruebas ni clientes, el núcleo C solo requiere CMake y C11.
 
 ```sh
 rtk proxy ./scripts/test.sh
@@ -20,6 +30,20 @@ Para usar solo C, compilar las versiones estática y compartida con los siguient
 rtk proxy cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 rtk proxy cmake --build build -j2
 rtk proxy ctest --test-dir build --output-on-failure
+```
+
+## Pruebas opcionales de escritorio
+
+El emulador, la decodificación y las fuentes se activan con `SK_SDL`, `SK_IMAGE` y `SK_TEXT`. Los tres son opcionales. La suite de escritorio requiere Python con Pillow, pkg-config, SDL 3.2 o superior, TurboJPEG, libpng, libwebp, FreeType, HarfBuzz y DejaVu Sans. Si están disponibles los paquetes de desarrollo, ejecutar lo siguiente.
+
+```sh
+rtk proxy ./scripts/test-desktop.sh
+```
+
+La opción `--ubuntu-local` sirve en una estación Ubuntu 24.04 x86-64 con índices de APT actualizados, Python con Pillow y una biblioteca SDL 3.4.0 local. Usa la biblioteca indicada por `SK_SDL_LIBRARY` o busca la del emulador vecino. Descarga las cabeceras de SDL y los paquetes de desarrollo en un directorio temporal, ejecuta las pruebas y elimina ese entorno sin instalar paquetes. En este modo se conservan los resultados en `build/diagnostics/`. Allí se encuentran la carta, las capturas del emulador y tres informes JSON.
+
+```sh
+rtk proxy ./scripts/test-desktop.sh --ubuntu-local
 ```
 
 ## Cómo funciona
@@ -39,6 +63,10 @@ El nombre de la biblioteca y de los módulos de LuaJIT y Rust es `sakurakit`. La
 
 La primera presentación siempre limpia. Un intervalo de seis en lectura continua produce limpiezas en las presentaciones 1, 7 y 13. Cero desactiva las limpiezas periódicas. El adaptador recibe la decisión final y no debe agregar un segundo contador. Si falla el envío o la espera, la superficie conserva la región y el contador para reintentar. Un fallo de espera puede ocurrir después de que el hardware haya recibido la orden.
 
+### Listas grandes y barras de progreso
+
+`sk_grid` describe una lista de altura fija o una cuadrícula mediante su área, número de columnas, altura de fila, número de elementos y desplazamiento vertical. Iterar desde el primer índice hasta el límite exclusivo de `sk_grid_range`. Solo se dibujan las celdas visibles de `sk_grid_cell`, incluidas las filas parciales. `sk_grid_hit` resuelve el índice de un toque sin reservar memoria por elemento. `sk_progress` dibuja únicamente el tramo que cambia entre dos valores. Inicializar la pista con el color de fondo.
+
 ## Compilación ARMv7
 
 ```sh
@@ -48,7 +76,18 @@ rtk proxy ./scripts/test-arm.sh
 
 La compilación requiere Git, Docker y acceso a la revisión fijada de [FBInk](https://github.com/NiLuJe/FBInk/tree/c5235d1ba7d6b939924cca2508ec91f2e15eec03). Se puede proporcionar un checkout limpio de esa revisión en FBINK_DIR. El script usa una imagen de compilación cruzada fijada por digest y ejecuta la compilación sin red. Solo necesita los archivos del perfil mínimo de FBInk para Kindle. El SDK queda en `build-arm/sdk`, con cabeceras, bibliotecas estáticas, licencias y la demo `bin/sk-grays`.
 
-La segunda orden necesita haber ejecutado las pruebas de Linux y tener qemu-arm en el PATH o indicar su ruta con QEMU_ARM. Ejecuta el núcleo y el adaptador con llamadas de pantalla simuladas y compara byte a byte la lista de Rust generada en ambas arquitecturas. La compilación ARM usa musl y enlace estático. La biblioteca compartida para LuaJIT se ha probado en Linux x86-64. Para cargarla en el LuaJIT de un Kindle hará falta compilarla para la ABI y la libc de ese proceso.
+La segunda orden requiere las pruebas de Linux y qemu-arm en el PATH o la variable QEMU_ARM. Ejecuta el núcleo, simulador de panel, gestos, raster, disposición, adaptador simulado, SakuraBench y la lista de Rust. Compara la lista de Rust byte a byte con el resultado de Linux. La compilación ARM del SDK usa musl y enlace estático, con las herramientas de diagnóstico `sk-grays` y `sakura-bench`. No incorpora las dependencias opcionales de escritorio.
+
+### LuaJIT en ARM
+
+Para probar un LuaJIT ARM de glibc se proporciona otra configuración de compilación. Se ha verificado con QEMU y un entorno ARM Linux de desarrollo. Usa un compilador GCC para ARM hard-float y una raíz ARM con `lib/ld-linux-armhf.so.3`. Indicar mediante CC el compilador si difiere de arm-linux-gnueabihf-gcc. Ejecutar antes la suite básica para producir `build/lua.pgm`.
+
+```sh
+rtk proxy env ARM_LUAJIT=/ruta/al/luajit-arm QEMU_LD_PREFIX=/ruta/raiz-arm \
+    ./scripts/test-arm-lua.sh
+```
+
+El script acepta opciones adicionales de CMake como `-DCMAKE_SYSROOT=/ruta/sysroot`. Compila la biblioteca compartida, ejecuta las pruebas de LuaJIT y compara el PGM de ARM con el de Linux. La ejecución emulada no garantiza que la biblioteca del firmware acepte las mismas versiones de símbolos.
 
 ## Estado del Paperwhite 12
 
