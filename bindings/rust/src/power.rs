@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use crate::status;
-use std::ffi::{c_int, c_void};
+use std::ffi::{c_char, c_int, c_void, CString};
 use std::io;
 use std::ptr::NonNull;
 
@@ -37,6 +37,7 @@ pub struct ThermalInfo {
 
 extern "C" {
     fn sk_power_create_sim(cbs: *const c_void) -> *mut c_void;
+    fn sk_power_create_sysfs(root: *const c_char, cbs: *const c_void) -> *mut c_void;
     fn sk_power_destroy(p: *mut c_void);
     fn sk_power_state(p: *const c_void) -> c_int;
     fn sk_power_battery(p: *const c_void, out: *mut BatteryInfo) -> c_int;
@@ -54,6 +55,17 @@ impl Power {
     pub fn simulated() -> io::Result<Self> {
         let raw = NonNull::new(unsafe { sk_power_create_sim(std::ptr::null()) })
             .ok_or(io::ErrorKind::OutOfMemory)?;
+        Ok(Self(raw))
+    }
+
+    pub fn sysfs(root: Option<&str>) -> io::Result<Self> {
+        let c_root = match root {
+            Some(s) => Some(CString::new(s)?),
+            None => None,
+        };
+        let ptr = c_root.as_ref().map_or(std::ptr::null(), |s| s.as_ptr());
+        let raw = NonNull::new(unsafe { sk_power_create_sysfs(ptr, std::ptr::null()) })
+            .ok_or(io::ErrorKind::NotFound)?;
         Ok(Self(raw))
     }
 

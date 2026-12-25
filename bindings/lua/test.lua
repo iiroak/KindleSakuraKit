@@ -150,6 +150,7 @@ assert(pw:frontlight_set(40, 20) == kit.OK)
 assert(pw:suspend() == kit.OK and pw:frontlight_get().level == 0)
 assert(pw:resume() == kit.OK and pw:frontlight_get().level == 40)
 pw:close()
+rejected(kit.power_sysfs, "/nonexistent-sk-sysfs")
 
 local g = { viewport={x=0,y=0,width=100,height=100}, columns=2, row_height=50, count=6, scroll=0 }
 local gf, ge = kit.grid_range(g)

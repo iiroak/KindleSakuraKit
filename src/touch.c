@@ -43,6 +43,9 @@ struct sk_touch {
     int current_slot;
     uint64_t next_id;
     mt_slot slots[SK_MT_SLOTS];
+    sk_kinput_event pending[16];
+    size_t pending_pos;
+    size_t pending_count;
 };
 
 static uint64_t now_monotonic_ms(void)
@@ -187,6 +190,15 @@ sk_touch *sk_touch_create_virtual(const sk_touch_info *info)
     return t;
 }
 
+sk_touch *sk_touch_from_fd(int fd, const sk_touch_info *info)
+{
+    if (fd < 0) return NULL;
+    sk_touch *t = sk_touch_create_virtual(info);
+    if (!t) return NULL;
+    t->fd = fd;
+    return t;
+}
+
 void sk_touch_close(sk_touch *t)
 {
     if (!t) return;
@@ -323,6 +335,8 @@ int sk_touch_feed_raw(sk_touch *t, sk_input *inp, uint16_t type, uint16_t code,
 
     if (type == EV_SYN) {
         if (code == SYN_DROPPED) {
+            t->pending_pos = 0;
+            t->pending_count = 0;
             for (int i = 0; i < SK_MT_SLOTS; ++i)
                 memset(&t->slots[i], 0, sizeof(t->slots[i]));
             return sk_input_feed(inp, SK_INPUT_CANCEL, 0, 0, 0, ms, out);
@@ -343,6 +357,14 @@ int sk_touch_poll(sk_touch *t, sk_input *inp, uint32_t timeout_ms, sk_gesture *o
 
     for (;;) {
         uint64_t now = now_monotonic_ms();
+        while (t->pending_pos < t->pending_count) {
+            sk_kinput_event ev = t->pending[t->pending_pos++];
+            int rc = sk_touch_feed_raw(t, inp, ev.type, ev.code, ev.value, now, out);
+            if (rc == SK_OK) return SK_OK;
+        }
+        t->pending_pos = 0;
+        t->pending_count = 0;
+
         uint32_t in_wait = sk_input_timeout(inp, now);
         uint32_t rem = UINT32_MAX;
         if (deadline != UINT64_MAX)
@@ -362,22 +384,17 @@ int sk_touch_poll(sk_touch *t, sk_input *inp, uint32_t timeout_ms, sk_gesture *o
                 int rc = sk_input_feed(inp, SK_INPUT_TICK, 0, 0, 0, now, out);
                 if (rc == SK_OK) return SK_OK;
             }
-            if (deadline != UINT64_MAX && now >= deadline) return SK_IDLE;
+            if (deadline != UINT32_MAX && now >= deadline) return SK_IDLE;
             continue;
         }
         if (pfd.revents & POLLIN) {
-            sk_kinput_event evs[16];
-            ssize_t n = read(t->fd, evs, sizeof evs);
+            ssize_t n = read(t->fd, t->pending, sizeof t->pending);
             if (n < 0) {
                 if (errno == EAGAIN || errno == EINTR) continue;
                 return SK_BACKEND;
             }
-            size_t count = (size_t)n / sizeof(evs[0]);
-            for (size_t i = 0; i < count; ++i) {
-                int rc = sk_touch_feed_raw(t, inp, evs[i].type, evs[i].code,
-                                           evs[i].value, now, out);
-                if (rc == SK_OK) return SK_OK;
-            }
+            t->pending_pos = 0;
+            t->pending_count = (size_t)n / sizeof(t->pending[0]);
         }
     }
 }

@@ -14,6 +14,7 @@ mod panel;
 mod power;
 mod prefetch;
 mod raster;
+mod touch;
 pub use device::{DeviceProfile, devices, find_device};
 pub use input::{Action, Gesture, GestureKind, Input, InputConfig};
 pub use mem::{Budget, BudgetStats, Module};
@@ -21,6 +22,7 @@ pub use panel::{Panel, Update};
 pub use power::{BatteryInfo, Frontlight, Power, PowerState, ThermalInfo};
 pub use prefetch::Prefetch;
 pub use raster::{Gray8, Transform};
+pub use touch::{Touch, TouchInfo};
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

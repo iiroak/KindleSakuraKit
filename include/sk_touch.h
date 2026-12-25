@@ -28,6 +28,8 @@ typedef struct sk_touch_info {
 sk_touch *sk_touch_open(const char *dev_path, uint32_t screen_w, uint32_t screen_h);
 /* Virtual touch translator for deterministic tests without /dev/input. */
 sk_touch *sk_touch_create_virtual(const sk_touch_info *info);
+/* Wrap an already-open non-blocking fd (e.g. pipe/uinput) for poll(). Takes ownership on success. */
+sk_touch *sk_touch_from_fd(int fd, const sk_touch_info *info);
 void sk_touch_close(sk_touch *t);
 
 int sk_touch_fd(const sk_touch *t);

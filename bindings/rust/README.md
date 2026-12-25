@@ -47,3 +47,12 @@ fn main() -> std::io::Result<()> {
 ## Escalar y rotar
 
 `Gray8` toma prestada una porción de bytes y conserva el ancho, el alto y el paso en bytes. `Transform` permite elegir un recorte, giro horario, interpolación bilineal y tramado. `Gray8::fit` devuelve un rectángulo centrado para una ventana y `Gray8::draw` aplica la transformación en el destino. El búfer de origen permanece en el cliente.
+
+## Módulos adicionales (P1–P4)
+
+- **Superficie**: `Surface::reset`, `Surface::fill_diff` y `Surface::blit_diff`.
+- **Perfiles de dispositivo**: `devices()` y `find_device(id)`.
+- **Memoria**: `Budget` (`reserve`, `release`, `stats_total`, `stats_module`).
+- **Precarga**: `Prefetch` (`enqueue`, `next`, `cancel`, `cancel_all`, `is_cancelled`, `plan`).
+- **Energía**: `Power::simulated()` y `Power::sysfs(root)` (`state`, `battery`, `thermal`, `frontlight`, `set_frontlight`, `suspend`, `resume`, `recover`).
+- **Entrada táctil `evdev`**: `Touch::open`, `Touch::virtual_device`, `set_transform`, `feed_raw` y `poll`.

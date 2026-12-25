@@ -65,3 +65,12 @@ screen:close()
 ## Escalar y rotar
 
 `screen:draw_gray(bytes, width, height, options)` dibuja una cadena o matriz FFI de bytes grises. El tamaño de cada fila se puede indicar con `stride`. Admite `degrees` (0, 90, 180 o 270), `bilinear`, `dither` y los rectángulos `crop` y `dest` con campos `x`, `y`, `width` y `height`. Si se omite el destino, ajusta y centra la imagen. La aplicación pinta los márgenes y decide cuándo presentar.
+
+## Módulos adicionales (P1–P4)
+
+- **Superficie diferencial y reutilización**: `screen:fill_diff`, `screen:blit_diff`, `screen:reset(gray)` y `screen:progress(rect, prev, value, total, fg, bg)`.
+- **Perfiles de dispositivo**: `sk.devices()` y `sk.device(id)`.
+- **Presupuesto de memoria**: `sk.budget(limit_bytes)` con `:reserve`, `:release`, `:stats_total`, `:stats_module` y `:close`.
+- **Precarga**: `sk.prefetch(capacity)` con `:enqueue`, `:next`, `:cancel`, `:cancel_all`, `:is_cancelled`, `:plan` y `:close`.
+- **Energía**: `sk.power_sim()` y `sk.power_sysfs(root)` con `:state`, `:battery`, `:thermal`, `:frontlight_get`, `:frontlight_set`, `:suspend`, `:resume`, `:recover` y `:close`.
+- **Cuadrículas y UI E-Ink**: `sk.grid_range`, `sk.grid_cell`, `sk.grid_hit` y la tabla `sk.ui` (`theme_light`, `theme_high_contrast`, `theme_dark`, `frame`, `label`, `button`, `slider_draw`/`slider_hit`, `dialog_draw`/`dialog_hit`, `keyboard_draw`/`keyboard_hit`).

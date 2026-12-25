@@ -107,6 +107,10 @@ impl Input {
         Ok(Self(raw))
     }
 
+    pub(crate) fn raw_ptr(&mut self) -> *mut c_void {
+        self.0.as_ptr()
+    }
+
     /// Number of milliseconds until tick, or None to wait for an external event.
     pub fn timeout(&self, ms: u64) -> Option<u32> {
         let delay = unsafe { sk_input_timeout(self.0.as_ptr(), ms) };

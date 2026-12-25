@@ -57,6 +57,7 @@ typedef struct sk_battery_info { uint8_t percent; int charging, present, critica
 typedef struct sk_frontlight { uint8_t level, warmth; } sk_frontlight;
 typedef struct sk_thermal_info { int32_t panel_millic, battery_millic; } sk_thermal_info;
 sk_power *sk_power_create_sim(const void *);
+sk_power *sk_power_create_sysfs(const char *, const void *);
 void sk_power_destroy(sk_power *);
 int sk_power_state(const sk_power *);
 int sk_power_battery(const sk_power *, sk_battery_info *);
@@ -461,6 +462,12 @@ Power.__index = Power
 function kit.power_sim()
     local ptr = C.sk_power_create_sim(nil)
     assert(ptr ~= nil, "could not allocate simulated power")
+    return setmetatable({ _ptr = ffi.gc(ptr, C.sk_power_destroy) }, Power)
+end
+function kit.power_sysfs(root)
+    if root ~= nil then assert(type(root) == "string" and not root:find("\0", 1, true), "invalid sysfs root") end
+    local ptr = C.sk_power_create_sysfs(root, nil)
+    assert(ptr ~= nil, "no supported sysfs power nodes found")
     return setmetatable({ _ptr = ffi.gc(ptr, C.sk_power_destroy) }, Power)
 end
 function Power:close()

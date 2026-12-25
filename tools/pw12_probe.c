@@ -34,13 +34,16 @@ int main(int argc, char **argv)
 {
     uint32_t wait_ms = 0;
     int wait_final = 0;
+    int emit_ready = 0;
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--wait-gesture") && i + 1 < argc) {
             wait_ms = (uint32_t)strtoul(argv[++i], NULL, 10);
         } else if (!strcmp(argv[i], "--final")) {
             wait_final = 1;
+        } else if (!strcmp(argv[i], "--ready")) {
+            emit_ready = 1;
         } else {
-            fputs("sk-pw12-probe [--wait-gesture MS] [--final]\n", stderr);
+            fputs("sk-pw12-probe [--wait-gesture MS] [--final] [--ready]\n", stderr);
             return 2;
         }
     }
@@ -69,6 +72,10 @@ int main(int argc, char **argv)
     if (wait_ms && touch) {
         sk_input *inp = sk_input_create(NULL);
         sk_gesture g = {0};
+        if (emit_ready) {
+            fputs("READY\n", stderr);
+            fflush(stderr);
+        }
         uint64_t t0 = now_ms();
         uint64_t end = t0 + wait_ms;
         int rc = SK_IDLE;
