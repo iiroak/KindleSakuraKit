@@ -54,8 +54,13 @@ int main(void)
     assert(sk_present(s, 7, capture, &r) == SK_INVALID);
     assert(sk_present(s, SK_UI, NULL, NULL) == SK_INVALID);
     assert(sk_present(s, SK_PAGE, capture, &r) == SK_BACKEND);
+    sk_rect area;
+    int mode;
+    assert(sk_last_update(s, &area, &mode) == SK_IDLE);
     r.fail = 0;
     assert(sk_present(s, SK_PAGE, capture, &r) == SK_OK && r.mode == SK_CLEAN);
+    assert(sk_last_update(s, &area, &mode) == SK_OK && mode == SK_CLEAN);
+    assert(area.width == 4 && area.height == 3);
     assert(sk_fill(s, INT32_MAX, 0, UINT32_MAX, 1, 42) == SK_IDLE);
     assert(sk_fill(s, INT32_MIN, 0, 1, 1, 42) == SK_IDLE);
     assert(sk_fill(s, 0, 0, 0, 1, 42) == SK_IDLE);
@@ -73,6 +78,8 @@ int main(void)
     assert(sk_present(s, SK_PAGE, capture, &r) == SK_BACKEND);
     r.fail = 0;
     assert(sk_present(s, SK_PAGE, capture, &r) == SK_OK && r.mode == SK_PAGE);
+    assert(sk_last_update(s, &area, &mode) == SK_OK && mode == SK_PAGE);
+    assert(area.width == 3 && area.height == 3);
     assert(!r.area.x && !r.area.y && r.area.width == 3 && r.area.height == 3);
     assert(sk_fill(s, INT32_MIN, 0, UINT32_MAX, 1, 42) == SK_OK);
     assert(sk_present(s, SK_PAGE, capture, &r) == SK_OK && r.mode == SK_CLEAN);

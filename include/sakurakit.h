@@ -10,6 +10,7 @@ extern "C" {
 #endif
 
 #define SK_ABI_VERSION 1u
+#define SK_MAX_SURFACE_BYTES (16u * 1024u * 1024u)
 typedef struct sk_surface sk_surface;
 typedef struct sk_rect {
     uint32_t x, y, width, height;
@@ -47,6 +48,9 @@ int sk_blit(sk_surface *s, int32_t x, int32_t y, uint32_t width, uint32_t height
  * returns SK_IDLE except explicit cleaning. Failure preserves dirty area and
  * page counter. Never destroy the surface from the callback. */
 int sk_present(sk_surface *s, int intent, sk_submit_fn submit, void *user);
+/* Last successfully submitted region and mode, before device-specific
+ * alignment. Returns SK_IDLE if no frame has been accepted yet. */
+int sk_last_update(const sk_surface *s, sk_rect *area, int *mode);
 
 #ifdef __cplusplus
 }

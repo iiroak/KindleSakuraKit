@@ -4,11 +4,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX_PIXELS (16u * 1024u * 1024u)
-
 struct sk_surface {
     uint32_t width, height, interval, turns;
-    sk_rect dirty;
+    sk_rect dirty, last_area;
+    int last_mode;
     int first, busy;
     uint8_t pixels[];
 };
@@ -20,7 +19,7 @@ const uint8_t *sk_pixels(const sk_surface *s) { return s ? s->pixels : NULL; }
 
 sk_surface *sk_create(uint32_t width, uint32_t height, uint32_t interval)
 {
-    if (!width || !height || width > MAX_PIXELS / height) return NULL;
+    if (!width || !height || width > SK_MAX_SURFACE_BYTES / height) return NULL;
     size_t size = (size_t)width * height;
     sk_surface *s = malloc(sizeof(*s) + size);
     if (!s) return NULL;
@@ -104,9 +103,20 @@ int sk_present(sk_surface *s, int intent, sk_submit_fn submit, void *user)
     s->busy = 0;
     if (status) return SK_BACKEND;
 
+    s->last_area = area;
+    s->last_mode = mode;
     s->first = 0;
     s->dirty = (sk_rect){0};
     if (mode == SK_CLEAN) s->turns = 0;
     else if (mode == SK_PAGE && s->interval) ++s->turns;
+    return SK_OK;
+}
+
+int sk_last_update(const sk_surface *s, sk_rect *area, int *mode)
+{
+    if (!s || !area || !mode) return SK_INVALID;
+    if (!s->last_area.width) return SK_IDLE;
+    *area = s->last_area;
+    *mode = s->last_mode;
     return SK_OK;
 }
