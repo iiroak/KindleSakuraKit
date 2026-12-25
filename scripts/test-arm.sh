@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 arm=${QEMU_ARM:-qemu-arm}
-for suite in core panel input raster layout kindle; do
+for suite in core panel input raster layout device kindle; do
     "$arm" "build-arm/test-$suite"
 done
 python3 tests/bench.py "$arm" build-arm/sakura-bench
