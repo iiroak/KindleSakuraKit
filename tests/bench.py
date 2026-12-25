@@ -39,9 +39,21 @@ with tempfile.TemporaryDirectory(prefix="sakura-bench-") as directory:
     assert data["scenario"] == "raster"
     raster = path.read_bytes()[len(header):]
     assert len(raster) == 32 * 48 and set(raster) == set(range(0, 256, 17))
+    data = run("--profile", "pw11", "--frames", "2")
+    assert data["profile"] == "pw11" and data["width"] == 1236 and data["height"] == 1648
+    assert isinstance(data["rss_start_kib"], int) and isinstance(data["rss_end_kib"], int)
+    assert data["rss_end_kib"] >= data["rss_start_kib"] >= 0
+    data = run(*base, "--scenario", "manga", "--frames", "3")
+    assert data["scenario"] == "manga" and data["sequence"] == "FPP"
+    assert data["submitted_pixels"] == 32 * 48 * 3
+    data = run(*base, "--scenario", "idle", "--frames", "10")
+    assert data["scenario"] == "idle" and data["sequence"] == "F" + "U" * 9
+    assert data["submitted_pixels"] == 32 * 48
+    assert data["cpu_ns"] < data["elapsed_ns"], data
     run("--snapshot", directory, success=False)
-for args in [("--frames", "0"), ("--frames", "4097"), ("--width", "-1"),
+for args in [("--frames", "0"), ("--frames", "65536"), ("--width", "-1"),
              ("--height", "99999999999999"), ("--scenario", "not-a-scene"),
+             ("--profile", "unknown"),
              ("--width", "65535", "--height", "65535"), ("--ghost", "101"),
              ("--frames",), ("--bad-option", "1")]:
     run(*args, success=False)
@@ -55,6 +67,11 @@ with tempfile.TemporaryDirectory(prefix="sakura-compare-") as directory:
     b.write_text(json.dumps(data))
     compare = [sys.executable, Path(__file__).resolve().parents[1] / "scripts/compare-bench.py", a, b]
     assert json.loads(subprocess.check_output(compare))["cpu_ns"]["change_pct"] == -25
+    assert subprocess.run([*compare, "--max-regression-pct", "5"], capture_output=True).returncode == 0
+    data["cpu_ns"] = 500
+    b.write_text(json.dumps(data))
+    reg = subprocess.run([*compare, "--max-regression-pct", "10"], capture_output=True)
+    assert reg.returncode == 1 and json.loads(reg.stdout)["cpu_ns"]["change_pct"] == 25
     data["backend"] = "fbink"
     b.write_text(json.dumps(data))
     assert subprocess.run(compare, capture_output=True).returncode == 2

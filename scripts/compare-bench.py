@@ -4,8 +4,10 @@
 import argparse
 import json
 from pathlib import Path
+import sys
 
 MATCH = ("schema", "backend", "scenario", "width", "height", "frames", "interval", "ghost_percent")
+REGRESSION_KEYS = ("cpu_ns", "peak_rss_kib", "frame_ns.p95", "draw_ns.p95", "present_ns.p95")
 
 def metrics(report):
     if report["schema"] != 1 or report["backend"] not in {"simulated", "fbink"}:
@@ -38,9 +40,18 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
+    parser.add_argument("--max-regression-pct", type=float, default=None,
+                        help="Exit with code 1 if any tracked latency/CPU/RSS metric worsens beyond this percentage")
     args = parser.parse_args()
     try:
         data = compare(json.loads(args.before.read_text()), json.loads(args.after.read_text()))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         parser.error(str(exc))
     print(json.dumps(data, indent=2))
+    if args.max_regression_pct is not None:
+        if args.max_regression_pct < 0:
+            parser.error("--max-regression-pct must be non-negative")
+        for key in REGRESSION_KEYS:
+            pct = data[key]["change_pct"]
+            if pct is not None and pct > args.max_regression_pct:
+                sys.exit(1)
