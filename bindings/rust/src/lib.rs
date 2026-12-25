@@ -7,11 +7,19 @@ use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::ptr::NonNull;
 use std::slice;
 
+mod device;
 mod input;
+mod mem;
 mod panel;
+mod power;
+mod prefetch;
 mod raster;
+pub use device::{DeviceProfile, devices, find_device};
 pub use input::{Action, Gesture, GestureKind, Input, InputConfig};
+pub use mem::{Budget, BudgetStats, Module};
 pub use panel::{Panel, Update};
+pub use power::{BatteryInfo, Frontlight, Power, PowerState, ThermalInfo};
+pub use prefetch::Prefetch;
 pub use raster::{Gray8, Transform};
 
 #[repr(C)]
@@ -56,7 +64,19 @@ extern "C" {
     fn sk_destroy(s: *mut c_void);
     fn sk_pixels(s: *const c_void) -> *const u8;
     fn sk_fill(s: *mut c_void, x: i32, y: i32, w: u32, h: u32, gray: u8) -> c_int;
+    fn sk_fill_diff(s: *mut c_void, x: i32, y: i32, w: u32, h: u32, gray: u8) -> c_int;
+    fn sk_reset(s: *mut c_void, gray: u8) -> c_int;
     fn sk_blit(
+        s: *mut c_void,
+        x: i32,
+        y: i32,
+        w: u32,
+        h: u32,
+        data: *const u8,
+        len: usize,
+        stride: u32,
+    ) -> c_int;
+    fn sk_blit_diff(
         s: *mut c_void,
         x: i32,
         y: i32,
@@ -75,6 +95,7 @@ fn status(code: c_int) -> io::Result<bool> {
         1 => Ok(false),
         -1 => Err(io::ErrorKind::InvalidInput.into()),
         -3 => Err(io::ErrorKind::WouldBlock.into()),
+        -4 => Err(io::ErrorKind::OutOfMemory.into()),
         _ => Err(io::Error::other("KindleSakuraKit submission failed")),
     }
 }
@@ -151,6 +172,17 @@ impl Surface {
         status(unsafe { sk_fill(self.raw.as_ptr(), x, y, w, h, gray) })
     }
 
+    /// Returns false when no visible pixel changed.
+    pub fn fill_diff(&mut self, x: i32, y: i32, w: u32, h: u32, gray: u8) -> io::Result<bool> {
+        status(unsafe { sk_fill_diff(self.raw.as_ptr(), x, y, w, h, gray) })
+    }
+
+    /// Reuse the surface buffer without reallocating.
+    pub fn reset(&mut self, gray: u8) -> io::Result<()> {
+        status(unsafe { sk_reset(self.raw.as_ptr(), gray) })?;
+        Ok(())
+    }
+
     pub fn blit(
         &mut self,
         x: i32,
@@ -162,6 +194,29 @@ impl Surface {
     ) -> io::Result<bool> {
         status(unsafe {
             sk_blit(
+                self.raw.as_ptr(),
+                x,
+                y,
+                w,
+                h,
+                data.as_ptr(),
+                data.len(),
+                stride,
+            )
+        })
+    }
+
+    pub fn blit_diff(
+        &mut self,
+        x: i32,
+        y: i32,
+        w: u32,
+        h: u32,
+        data: &[u8],
+        stride: u32,
+    ) -> io::Result<bool> {
+        status(unsafe {
+            sk_blit_diff(
                 self.raw.as_ptr(),
                 x,
                 y,
