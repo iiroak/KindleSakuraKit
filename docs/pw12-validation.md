@@ -91,8 +91,37 @@ Ejecutado en el PW12 (`examples/pw12_reader.c`, binario estático ARMv7 musl) co
   - JSON exacto: `{"ok":true,"pages_shown":3,"final_page":3,"gestures":3,"cache_hits":2,"cache_misses":4,"cache_evictions":0,"clean_refreshes":1,"page_refreshes":2,"ui_refreshes":0}`.
   - La captura final tras restaurar Home (`lipc-set-prop com.lab126.appmgrd start app://com.lab126.booklet.home`) confirmó la pantalla `Inicio` intacta y `/tmp/ksk-test` eliminado.
 
+## SDK estático ARMv7 con imágenes y tipografía (`SK_IMAGE` + `SK_TEXT`)
+
+Compilado de forma reproducible sin red en Docker (`messense/rust-musl-cross`) mediante `scripts/build-arm-media.sh` (tarballs upstream fijados con SHA-256: `zlib 1.3.1`, `libpng 1.6.44`, `libjpeg-turbo 3.0.4` con SIMD, `libwebp 1.4.0`, `freetype 2.13.3` y amalgamación de `harfbuzz 10.1.0`) y verificado bajo QEMU con `scripts/test-arm-media.sh` (`test-text`, `sakura-chart` y la suite completa `tests/image.py`).
+
+### Tamaños de artefactos ARMv7 musl (strip)
+
+| Artefacto | Tamaño | Notas |
+|---|---:|---|
+| `sakura-page` (`--kindle`) | `537.8 KiB` | ELF ARMv7 estático (`SK_IMAGE` + FBInk + núcleo) |
+| `sakura-chart` (`--kindle`) | `1.2 MiB` | ELF ARMv7 estático (`SK_TEXT` + FBInk + núcleo) |
+| `libsakurakit.a` / `libsakurakit_image.a` / `libsakurakit_text.a` | `68.4` / `4.3` / `6.6 KiB` | Bibliotecas propias |
+| `libz.a` / `libpng16.a` / `libsharpyuv.a` | `104.8` / `277.6` / `25.1 KiB` | Dependencias estáticas |
+| `libturbojpeg.a` / `libwebp.a` | `798.5` / `574.6 KiB` | Códecs de imagen estáticos |
+| `libfreetype.a` / `libharfbuzz.a` | `903.7 KiB` / `1.7 MiB` | Tipografía estática (`-fno-exceptions -fno-rtti`) |
+
+### Validación en vivo en PW12 (`DejaVuSans.ttf` e imágenes sintéticas)
+
+- **`test-text /tmp/ksk-media/DejaVuSans.ttf`**: `TEXT_OK` en CPU ARMv7 real.
+- **`sakura-chart /tmp/ksk-media/DejaVuSans.ttf --kindle`**: `{"ok":true,"width":1272,"height":1696,"draw_ms":19.01,"present_ms":258.58}`. Captura `ksc snap --preset agent` nítida: UTF-8 (`×`, `Á é ñ 0 8`), 16 niveles `00..15`, tramas `1..4 px` y diagrama de cadencia de limpieza `1..13`.
+- **`sakura-page --kindle --dither`** (panel `1272 × 1696`):
+
+| Imagen de entrada | `decoded` | `decode_ms` | `draw_ms` | `present_ms` |
+|---|---|---:|---:|---:|
+| `manga_1x.png` (`1272 × 1696`) | `[1272, 1696]` | `24.59` | `90.58` | `256.10` |
+| `manga_1x.webp` (`1272 × 1696`) | `[1272, 1696]` | `106.04` | `89.39` | `255.30` |
+| `manga_2x.jpg` (`2544 × 3392`) | `[1272, 1696]` | `66.06` | `89.48` | `255.44` |
+
+En `manga_2x.jpg`, TurboJPEG redujo directamente a `1272 × 1696` (factor 1/2 en decodificación) y la captura `ksc snap --preset agent` confirmó nitidez de trama halftone, líneas cinéticas, bocadillo, marcos concéntricos y rampa de 16 grises tramada.
+
 ## Notas de convivencia y pendientes
 
 - Escribir directamente en `/dev/fb0` mientras Xorg/`KPPMainApp` sigue activo funciona, pero deja restos en regiones que Xorg no repinta hasta que se actualiza la ventana (observado en la franja superior de reloj tras restaurar Home). Una app real debe tomar acceso exclusivo al panel o coordinar el repintado al salir.
 - Al enviar gestos de prueba automatizados con `ksc`, verificar primero mediante `ksc snap` que overlays como Jobman estén cerrados (un `swipe left` en `y=848` con la pantalla de SSH de Jobman abierta pulsa el conmutador y cambia a USB SSH).
-- Pendiente: pruebas de suspensión/reanudación física, consumo energético prolongado en batería, compilación ARM opcional de `SK_IMAGE`/`SK_TEXT` e integración opcional `platform/sakurakit` en `SakuraReader`.
+- Pendiente: pruebas de suspensión/reanudación física, consumo energético prolongado en batería e integración opcional `platform/sakurakit` en `SakuraReader`.

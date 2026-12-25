@@ -1,11 +1,37 @@
 # SPDX-License-Identifier: GPL-3.0-only
 option(SK_TEXT "Build the optional FreeType and HarfBuzz text module" OFF)
+set(SK_MEDIA_PREFIX "" CACHE PATH "Optional static prefix for font libraries (no pkg-config)")
 if(SK_TEXT)
-    find_package(PkgConfig REQUIRED)
-    pkg_check_modules(SK_FONT_LIBS REQUIRED IMPORTED_TARGET freetype2 harfbuzz>=2.0)
     add_library(sakurakit_text src/text.c)
     target_include_directories(sakurakit_text PUBLIC include)
-    target_link_libraries(sakurakit_text PUBLIC sakurakit PRIVATE PkgConfig::SK_FONT_LIBS)
+    if(SK_MEDIA_PREFIX)
+        set(_sk_txt_inc "${SK_MEDIA_PREFIX}/include")
+        set(_sk_txt_lib "${SK_MEDIA_PREFIX}/lib")
+        if(EXISTS "${_sk_txt_lib}/libpng16.a")
+            set(_sk_txt_png "${_sk_txt_lib}/libpng16.a")
+        else()
+            set(_sk_txt_png "${_sk_txt_lib}/libpng.a")
+        endif()
+        foreach(_f "${_sk_txt_inc}/freetype2/ft2build.h" "${_sk_txt_inc}/harfbuzz/hb-ft.h"
+                   "${_sk_txt_lib}/libharfbuzz.a" "${_sk_txt_lib}/libfreetype.a"
+                   "${_sk_txt_png}" "${_sk_txt_lib}/libz.a")
+            if(NOT EXISTS "${_f}")
+                message(FATAL_ERROR "SK_MEDIA_PREFIX missing required font dependency: ${_f}")
+            endif()
+        endforeach()
+        add_library(sk_font_libs INTERFACE)
+        add_library(SK::FontLibs ALIAS sk_font_libs)
+        target_include_directories(sk_font_libs INTERFACE
+            "${_sk_txt_inc}" "${_sk_txt_inc}/freetype2" "${_sk_txt_inc}/harfbuzz")
+        target_link_libraries(sk_font_libs INTERFACE
+            "${_sk_txt_lib}/libharfbuzz.a" "${_sk_txt_lib}/libfreetype.a"
+            "${_sk_txt_png}" "${_sk_txt_lib}/libz.a" m stdc++)
+        target_link_libraries(sakurakit_text PUBLIC sakurakit PRIVATE SK::FontLibs)
+    else()
+        find_package(PkgConfig REQUIRED)
+        pkg_check_modules(SK_FONT_LIBS REQUIRED IMPORTED_TARGET freetype2 harfbuzz>=2.0)
+        target_link_libraries(sakurakit_text PUBLIC sakurakit PRIVATE PkgConfig::SK_FONT_LIBS)
+    endif()
     install(TARGETS sakurakit_text)
     install(FILES include/sk_text.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 

@@ -84,7 +84,16 @@ rtk proxy ./scripts/test-arm.sh
 
 La compilación requiere Git, Docker y acceso a la revisión fijada de [FBInk](https://github.com/NiLuJe/FBInk/tree/c5235d1ba7d6b939924cca2508ec91f2e15eec03). Se puede proporcionar un checkout limpio de esa revisión en FBINK_DIR. El script usa una imagen de compilación cruzada fijada por digest y ejecuta la compilación sin red. Solo necesita los archivos del perfil mínimo de FBInk para Kindle. El SDK queda en `build-arm/sdk`, con cabeceras, bibliotecas estáticas, licencias y la demo `bin/sk-grays`.
 
-La segunda orden requiere las pruebas de Linux y qemu-arm en el PATH o la variable QEMU_ARM. Ejecuta el núcleo, simulador de panel, gestos, raster, disposición, perfiles, memoria, precarga, bucle de eventos, energía, interfaz E-Ink, adaptador simulado, SakuraBench y la lista de Rust. Compara la lista de Rust byte a byte con el resultado de Linux. La compilación ARM del SDK usa musl y enlace estático, con las herramientas de diagnóstico `sk-grays`, `sakura-bench` y las cuatro demos (`sk-demo-viewer`, `sk-demo-tasks`, `sk-demo-library`, `sk-demo-diag`). No incorpora las dependencias opcionales de escritorio.
+La segunda orden requiere las pruebas de Linux y qemu-arm en el PATH o la variable QEMU_ARM. Ejecuta el núcleo, simulador de panel, gestos, raster, disposición, perfiles, memoria, precarga, bucle de eventos, energía, interfaz E-Ink, adaptador simulado, SakuraBench y la lista de Rust. Compara la lista de Rust byte a byte con el resultado de Linux. La compilación ARM del SDK usa musl y enlace estático, con las herramientas de diagnóstico `sk-grays`, `sakura-bench` y las cuatro demos (`sk-demo-viewer`, `sk-demo-tasks`, `sk-demo-library`, `sk-demo-diag`).
+
+Para empaquetar también los módulos opcionales `SK_IMAGE` (TurboJPEG, libpng, libwebp) y `SK_TEXT` (FreeType, HarfBuzz) con enlace estático ARMv7 musl y salida `--kindle` en `sakura-page` y `sakura-chart`:
+
+```sh
+rtk proxy ./scripts/build-arm-media.sh
+rtk proxy ./scripts/test-arm-media.sh
+```
+
+`build-arm-media.sh` descarga seis tarballs fijados por SHA-256 (`zlib 1.3.1`, `libpng 1.6.44`, `libjpeg-turbo 3.0.4`, `libwebp 1.4.0`, `freetype 2.13.3` y `harfbuzz 10.1.0`), los compila sin red en Docker y deja el SDK completo en `build-arm-media/sdk` (reutiliza las bibliotecas ya compiladas salvo con `--rebuild-deps`). `test-arm-media.sh` valida `test-text`, `sakura-chart` y `tests/image.py` bajo `qemu-arm`.
 
 ### LuaJIT en ARM
 

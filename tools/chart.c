@@ -1,9 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#define _POSIX_C_SOURCE 200809L
 /* Reference card for checking levels, contrast, fine lines and refresh cadence. */
 #include "sk_layout.h"
 #include "sk_panel.h"
 #include "sk_text.h"
+#ifdef SK_HAVE_KINDLE
+#include "sakurakit_kindle.h"
+#endif
 #include <stdio.h>
+#include <string.h>
+#include <time.h>
+
+static double now_ms(void)
+{
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0.0;
+    return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1000000.0;
+}
 
 enum { W = 1272, H = 1696, LEFT = 80, RIGHT = W - LEFT, SPAN = RIGHT - LEFT };
 static int label(sk_surface *s, sk_font *font, const char *text, int x, int y, int align, uint8_t gray)
@@ -72,9 +85,18 @@ static int chart(sk_surface *s, sk_font *small, sk_font *title, sk_font *body, s
 int main(int argc, char **argv)
 {
     if (argc != 3) {
+#ifdef SK_HAVE_KINDLE
+        fputs("sakura-chart FONT.ttf (OUT.pgm | --kindle)\n", stderr);
+#else
         fputs("sakura-chart FONT.ttf OUT.pgm\n", stderr);
+#endif
         return 2;
     }
+    int kindle = 0;
+#ifdef SK_HAVE_KINDLE
+    if (!strcmp(argv[2], "--kindle")) kindle = 1;
+#endif
+    double t0 = now_ms();
     sk_surface *s = sk_create(W, H, 0);
     sk_font *small = sk_text_open(argv[1], 27), *title = sk_text_open(argv[1], 99);
     sk_font *body = sk_text_open(argv[1], 37), *large = sk_text_open(argv[1], 65);
@@ -83,10 +105,29 @@ int main(int argc, char **argv)
     sk_text_close(title);
     sk_text_close(body);
     sk_text_close(large);
-    sk_panel *p = sk_panel_create(W, H, 0);
-    ok = ok && p && sk_panel_present(p, s, SK_UI) == SK_OK && sk_panel_save(p, argv[2]) == SK_OK;
-    sk_panel_destroy(p);
+    double t1 = now_ms();
+    double t2 = t1;
+#ifdef SK_HAVE_KINDLE
+    if (kindle) {
+        sk_kindle *dev = ok ? sk_kindle_open() : NULL;
+        ok = dev && sk_kindle_present(dev, s, SK_CLEAN) == SK_OK;
+        sk_kindle_close(dev);
+        t2 = now_ms();
+    } else
+#endif
+    {
+        sk_panel *p = sk_panel_create(W, H, 0);
+        ok = ok && p && sk_panel_present(p, s, SK_UI) == SK_OK && sk_panel_save(p, argv[2]) == SK_OK;
+        sk_panel_destroy(p);
+        t2 = now_ms();
+    }
     sk_destroy(s);
-    if (!ok) fputs("Could not render the reference card.\n", stderr);
-    return ok ? 0 : 1;
+    if (!ok) {
+        fputs("Could not render the reference card.\n", stderr);
+        return 1;
+    }
+    if (kindle)
+        printf("{\"ok\":true,\"width\":%u,\"height\":%u,\"draw_ms\":%.2f,\"present_ms\":%.2f}\n",
+               (unsigned)W, (unsigned)H, t1 - t0, t2 - t1);
+    return 0;
 }
