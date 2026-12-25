@@ -120,8 +120,32 @@ Compilado de forma reproducible sin red en Docker (`messense/rust-musl-cross`) m
 
 En `manga_2x.jpg`, TurboJPEG redujo directamente a `1272 × 1696` (factor 1/2 en decodificación) y la captura `ksc snap --preset agent` confirmó nitidez de trama halftone, líneas cinéticas, bocadillo, marcos concéntricos y rampa de 16 grises tramada.
 
+## Prueba de reposo, suspensión `sysfs` y soak prolongado (`sk-pw12-soak`)
+
+Herramienta `tools/pw12_soak.c` (`build-arm/sdk/bin/sk-pw12-soak`, **`117.3 KiB`** ELF ARMv7 musl estático).
+
+### 1. Reposo sin sondeo continuo (`sk_loop` + `sk_touch_poll`, 20 s)
+- `wall_ms: 20003.41`, `cpu_ms: 1.21`, **`cpu_pct: 0.006 %`**, `heartbeats: 9` (temporizador de `2000 ms`).
+- Batería (`bd71827_bat`): `64 %` → `64 %`, voltaje `3.865 V` → `3.893 V`, corriente `-165.5 mA` → `-17.0 mA`.
+- Térmico: panel `28.5 °C` → `27.6 °C`, batería `28.8 °C` → `28.8 °C`.
+
+### 2. Suspensión y reanudación física de luz frontal (`fp9967-bl0` / `fp9967-bl1`)
+- `sk_power_suspend()` → `sk_power_resume()` (sin suspender el kernel para preservar Wi-Fi/SSH): **`ok: true`**.
+- Niveles leídos de `sysfs`: original **`[43, 55]`** → suspendido **`[0, 0]`** → reanudado **`[43, 55]`** (exacto).
+- Idempotencia verificada (`suspend_idem: true`, `resume_idem: true` devolviendo `SK_IDLE`).
+
+### 3. Soak E-Ink y ausencia de fugas (24 y 48 páginas, intervalo `6`, caché LRU de 4 ranuras)
+
+| Páginas | `wall_ms` | `cpu_ms` (`cpu_pct`) | `clean` / `page` | `hits` / `misses` / `evictions` | `rss_before` → `rss_after` KiB (`delta`) |
+|---:|---:|---:|---:|---:|---:|
+| `24` | `7,093.75` | `1,971.28` (`27.79 %`) | `4` / `20` | `24` / `24` / `20` | `6,472` → `7,324` (`+852`) |
+| `48` | `14,157.47` | `3,901.57` (`27.56 %`) | `8` / `40` | `48` / `48` / `44` | `6,472` → `7,324` (`+852`) |
+
+- El incremento exacto de `+852 KiB` corresponde a las 4 ranuras de la caché LRU (`4 × 400 × 534 = 854,400 B`). Al duplicar la sesión de 24 a 48 páginas, el RSS final se mantuvo idéntico en **`7,324 KiB`** (`0 KiB` de fuga).
+- Captura `ksc snap --preset agent` de la página 24/24 nítida (`SOAK | BAT 64% | 31C`, barra de progreso completa).
+
 ## Notas de convivencia y pendientes
 
 - Escribir directamente en `/dev/fb0` mientras Xorg/`KPPMainApp` sigue activo funciona, pero deja restos en regiones que Xorg no repinta hasta que se actualiza la ventana (observado en la franja superior de reloj tras restaurar Home). Una app real debe tomar acceso exclusivo al panel o coordinar el repintado al salir.
 - Al enviar gestos de prueba automatizados con `ksc`, verificar primero mediante `ksc snap` que overlays como Jobman estén cerrados (un `swipe left` en `y=848` con la pantalla de SSH de Jobman abierta pulsa el conmutador y cambia a USB SSH).
-- Pendiente: pruebas de suspensión/reanudación física, consumo energético prolongado en batería e integración opcional `platform/sakurakit` en `SakuraReader`.
+- Pendiente: integración opcional `platform/sakurakit` en `SakuraReader` (en desarrollo en rama local `feat/platform-sakurakit`) y pruebas de suspensión profunda del kernel / descarga prolongada de batería sin SSH.
