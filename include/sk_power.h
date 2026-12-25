@@ -43,6 +43,8 @@ typedef struct sk_power sk_power;
 
 /* Simulated hardware power abstraction for host testing without a Kindle. */
 sk_power *sk_power_create_sim(const sk_power_callbacks *cbs);
+/* Linux/Kindle sysfs backend. Pass NULL for sysfs_class_root to use "/sys/class". */
+sk_power *sk_power_create_sysfs(const char *sysfs_class_root, const sk_power_callbacks *cbs);
 void sk_power_destroy(sk_power *p);
 
 int sk_power_state(const sk_power *p);
