@@ -18,6 +18,7 @@ Pruebas ejecutadas en hardware real el 2026-12-25 sin modificar `SakuraReader` n
 
 Ejecutadas en el PW12 sin tocar `/dev/fb0`:
 - **11/11 suites unitarias en verde**: `core`, `panel`, `input`, `raster`, `layout`, `device`, `mem`, `prefetch`, `loop`, `power`, `ui`.
+- Posteriormente se añadieron y pasaron en el PW12 **`test-power`** (con árbol `sysfs` temporal) y **`test-touch`** (protocolo Linux MT Type B).
 - **4/4 demos en verde** (`468.8 KiB` PGM cada una): `sk-demo-viewer`, `sk-demo-tasks`, `sk-demo-library`, `sk-demo-diag`.
 
 ## Benchmarks reales en PW12 (`1272 × 1696`, intervalo `6`)
@@ -59,7 +60,19 @@ Observaciones:
   - `/sys/class/backlight/fp9967-bl1` (`max_brightness=2047`, lectura `1118`).
 - **Sensores térmicos**: `/sys/class/thermal/thermal_zone0` (`soc_max`, `27400`), `thermal_zone1` (`bd71827_bat`, `28000`), `thermal_zone4` (`mtktsAP`, `27000`), `thermal_zone7` (`virtual_sensor1`, `25000`). `mtktspcb1..3` reportan `0` y `Wireless` vacío.
 
+## Sonda física de energía y tacto (`sk-pw12-probe`)
+
+- **`sk_power_create_sysfs(NULL, NULL)`**: `power_ok: true`
+  - Batería: `65 %`, `charging: 0`, `present: 1`, `critical: 0` (`bd71827_bat`).
+  - Térmico: `panel_millic: 27200` (27.2 °C), `battery_millic: 28100` (28.1 °C).
+  - Luz frontal: `level: 43 %` (`889/2047`), `warmth: 55 %` (`1118/2047`).
+- **`sk_touch_open(NULL, 1272, 1696)`**: autodetectó `/dev/input/event1` (`pt_mt`, `ABS_MT_SLOT`, `ABS_MT_TRACKING_ID`, `ABS_MT_POSITION_X`/`Y`, rango exacto `0..1271 × 0..1695`).
+- **Dos bugs reales detectados y corregidos en hardware**:
+  1. **ABI de `input_event` en ARMv7 musl (Y2038)**: `musl` define `struct input_event` de 24 bytes (`time_t` de 64 bits), mientras el kernel `5.15.41-lab126` (`armv7l`) escribe eventos de 16 bytes. Corregido en `src/touch.c` con `sk_kinput_event` y `_Static_assert`.
+  2. **Supresión de ejes duplicados en Linux MT Type B**: tras un toque previo en `y=848`, el kernel omitió `ABS_MT_POSITION_Y` en el siguiente gesto y `sk_touch` mantenía `raw_y=0`. Tras el fix de ABI, `SWIPE left` (`1017,848 → 254,848`) se reconoció con **`dx=-763` exacto al píxel y `elapsed_ms=253`** (`duration_ms=250`), pero `y=0`. Se añadió inicialización de ejes con `EVIOCGABS` y `EVIOCGMTSLOTS` en `sk_touch_open` (pendiente de re-verificar con el PW12 despierto, ya que entró en salvapantallas al final de la sesión).
+- **Verificación de `ksc snap` actualizado**: tras el fix en `KindleScreenControl`, tanto `--preset agent` como `--preset fast` reportan correctamente `screen_width: 1272, screen_height: 1696`.
+
 ## Notas de convivencia y pendientes
 
 - Escribir directamente en `/dev/fb0` mientras Xorg/`KPPMainApp` sigue activo funciona, pero deja restos en regiones que Xorg no repinta hasta que se actualiza la ventana (observado en la franja superior de reloj tras restaurar Home). Una app real debe tomar acceso exclusivo al panel o coordinar el repintado al salir.
-- Pendiente: pruebas de suspensión/reanudación física, calibración táctil y latencia extremo a extremo con `sk_input`, consumo energético prolongado en batería, backend `sysfs` real para `sk_power` e integración opcional `platform/sakurakit` en `SakuraReader`.
+- Pendiente: re-verificar `sk-pw12-probe` (coordenada `y` tras `EVIOCGABS`/`EVIOCGMTSLOTS`) con el PW12 despierto, pruebas de suspensión/reanudación física, consumo energético prolongado en batería, compilación ARM opcional de `SK_IMAGE`/`SK_TEXT` e integración opcional `platform/sakurakit` en `SakuraReader`.

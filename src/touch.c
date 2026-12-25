@@ -12,6 +12,18 @@
 #include <time.h>
 #include <unistd.h>
 
+/* On 32-bit musl (64-bit time_t), struct input_event is 24 bytes, whereas the
+ * Linux armv7l kernel writes 16-byte events with two unsigned longs. */
+typedef struct sk_kinput_event {
+    unsigned long sec;
+    unsigned long usec;
+    uint16_t type;
+    uint16_t code;
+    int32_t value;
+} sk_kinput_event;
+_Static_assert(sizeof(sk_kinput_event) == 2 * sizeof(unsigned long) + 8,
+               "Linux input_event wire size");
+
 enum { SK_MT_SLOTS = 2 };
 
 typedef struct mt_slot {
@@ -131,6 +143,33 @@ sk_touch *sk_touch_open(const char *dev_path, uint32_t screen_w, uint32_t screen
     t->fd = best_fd;
     t->info = best_info;
     t->next_id = 1;
+
+    /* Linux MT Type B suppresses unchanged axis values across touches.
+     * Seed initial slot coordinates from EVIOCGABS / EVIOCGMTSLOTS. */
+    struct input_absinfo cur_x, cur_y;
+    if (ioctl(best_fd, EVIOCGABS(ABS_MT_POSITION_X), &cur_x) == 0 &&
+        ioctl(best_fd, EVIOCGABS(ABS_MT_POSITION_Y), &cur_y) == 0) {
+        for (int i = 0; i < SK_MT_SLOTS; ++i) {
+            t->slots[i].raw_x = cur_x.value;
+            t->slots[i].raw_y = cur_y.value;
+        }
+    }
+#ifdef EVIOCGMTSLOTS
+    struct {
+        uint32_t code;
+        int32_t values[SK_MT_SLOTS];
+    } req;
+    memset(&req, 0, sizeof req);
+    req.code = ABS_MT_POSITION_X;
+    if (ioctl(best_fd, EVIOCGMTSLOTS(sizeof req), &req) == 0) {
+        for (int i = 0; i < SK_MT_SLOTS; ++i) t->slots[i].raw_x = req.values[i];
+    }
+    memset(&req, 0, sizeof req);
+    req.code = ABS_MT_POSITION_Y;
+    if (ioctl(best_fd, EVIOCGMTSLOTS(sizeof req), &req) == 0) {
+        for (int i = 0; i < SK_MT_SLOTS; ++i) t->slots[i].raw_y = req.values[i];
+    }
+#endif
     return t;
 }
 
@@ -327,7 +366,7 @@ int sk_touch_poll(sk_touch *t, sk_input *inp, uint32_t timeout_ms, sk_gesture *o
             continue;
         }
         if (pfd.revents & POLLIN) {
-            struct input_event evs[16];
+            sk_kinput_event evs[16];
             ssize_t n = read(t->fd, evs, sizeof evs);
             if (n < 0) {
                 if (errno == EAGAIN || errno == EINTR) continue;

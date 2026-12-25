@@ -11,7 +11,10 @@ cmake -S . -B "$build" -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/armhf.cmake" \
     -DCMAKE_BUILD_TYPE=MinSizeRel -DSK_BUILD_SHARED=ON "$@"
 cmake --build "$build" --target sakurakit_shared -j2
 export LUA_PATH='bindings/lua/?.lua;;'
-run=("$arm" -L "$QEMU_LD_PREFIX" -E "LD_LIBRARY_PATH=$build" "$ARM_LUAJIT")
+# Copy ARM_LUAJIT into the build directory so DT_RPATH=$ORIGIN loads our freshly built libsakurakit.so.
+cp -f "$ARM_LUAJIT" "$build/luajit-arm"
+chmod +x "$build/luajit-arm"
+run=("$arm" -L "$QEMU_LD_PREFIX" -E "LD_LIBRARY_PATH=$build" "$build/luajit-arm")
 "${run[@]}" bindings/lua/test.lua
 "${run[@]}" bindings/lua/demo.lua "$build/lua.pgm"
 cmp build/lua.pgm "$build/lua.pgm"

@@ -17,7 +17,8 @@ El núcleo incluye superficies grises, presentación por regiones, una política
 | Acotar memoria por módulo y cachear recursos con política LRU | [Memoria y caché](docs/memory.md) |
 | Planificar precarga de páginas con cancelación por generación | [Precarga](include/sk_prefetch.h) |
 | Coordinar temporizadores y tareas cooperativas sin sondeo continuo | [Bucle de eventos](docs/power.md) |
-| Simular batería, luz frontal, temperatura, suspensión y recuperación | [Energía](docs/power.md) |
+| Simular o leer batería, luz frontal, temperatura, suspensión y recuperación | [Energía](docs/power.md) |
+| Leer pantallas táctiles Linux/Kindle (`evdev` MT Type B) sin sondeo continuo | [Entrada táctil](docs/touch.md) |
 | Dibujar temas, layouts, foco, botones, sliders, diálogos, menús y teclado virtual | [Interfaz E-Ink](docs/ui.md) y [evaluación frente a LVGL](docs/ui-architecture.md) |
 | Ejecutar aplicaciones de demostración independientes | [Visor](examples/demo_viewer.c), [tareas](examples/demo_tasks.c), [biblioteca](examples/demo_library.c) y [diagnóstico](examples/demo_diag.c) |
 
