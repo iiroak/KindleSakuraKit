@@ -102,7 +102,7 @@ El [adaptador](src/kindle.c) comprueba el modelo que identifica FBInk, MediaTek,
 
 La demo [sk-grays](examples/kindle.c) requiere la opción explícita `--show-grays` para escribir 16 franjas en la pantalla. Es una prueba de laboratorio para un proceso con acceso exclusivo al panel. No gestiona el entorno de Amazon, la suspensión ni la restauración del contenido anterior. La compilación y las pruebas automáticas no transfieren archivos ni abren pantallas físicas.
 
-Queda pendiente medir en un PW12 real la identificación del panel, la orientación, los tonos, los residuos, el tiempo hasta imagen legible y el consumo. La prueba en QEMU cubre ejecución ARM y lógica de presentación. La prioridad posterior es integrar una sola ruta de lectura de SakuraReader detrás de un selector reversible y comparar con el comportamiento actual. Los Kindle anteriores quedan fuera del soporte inicial.
+Queda pendiente medir en un PW12 real la suspensión/reanudación, calibración táctil, residuos en sesiones largas y consumo energético. Los resultados de la primera validación física (11 suites unitarias, 4 demos, `sk-grays` con 16 niveles exactos, `sakura-bench --kindle` y rutas `sysfs`) están en [docs/pw12-validation.md](docs/pw12-validation.md). La prioridad posterior es integrar una sola ruta de lectura de SakuraReader detrás de un selector reversible y comparar con el comportamiento actual. Los Kindle anteriores quedan fuera del soporte inicial.
 
 ## Licencia
 
