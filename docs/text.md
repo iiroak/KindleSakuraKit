@@ -19,3 +19,7 @@ rtk proxy ctest --test-dir build-text -R '^text$' --output-on-failure
 ## Referencias verificadas
 
 Se probó con FreeType 2.13.2 y HarfBuzz 8.3.0. La integración usa [hb-ft](https://github.com/harfbuzz/harfbuzz/blob/8.3.0/src/hb-ft.h), la [lectura UTF-8 y las propiedades del segmento](https://github.com/harfbuzz/harfbuzz/blob/8.3.0/src/hb-buffer.cc) y [hb_shape_full](https://github.com/harfbuzz/harfbuzz/blob/8.3.0/src/hb-shape.h). FreeType aporta [configuración del tamaño y rasterización](https://github.com/freetype/freetype/blob/VER-2-13-2/include/freetype/freetype.h) y define el [paso de fila de FT_Bitmap](https://github.com/freetype/freetype/blob/VER-2-13-2/include/freetype/ftimage.h#L210-L218).
+
+## Fuentes de reserva y alto de línea
+
+`sk_text_has(font, codepoint)` indica si la fuente tiene el carácter, para elegir otra cuando falta. `sk_text_line(font, &ascender, &height)` devuelve, en píxeles, la distancia del borde superior de la línea a su base y entre bases consecutivas.

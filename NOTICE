@@ -13,3 +13,5 @@ Legal Notices displayed by the work containing it.
 Optional Kindle builds use FBInk by NiLuJe and contributors, GPL-3.0-or-later.
 https://github.com/NiLuJe/FBInk
 Preserve upstream notices when redistributing the combined build.
+
+nanosvg (third_party/nanosvg): Copyright (c) 2013-14 Mikko Mononen, zlib license.

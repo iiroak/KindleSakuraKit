@@ -35,3 +35,10 @@ Sin giro, cambio de escala ni tramado, se copia directamente con `sk_blit`. Para
 El dibujo devuelve `SK_IDLE` si el destino tiene ancho o alto cero o queda fuera de la pantalla. Devuelve `SK_INVALID` si los datos, el ángulo, las opciones o el recorte son inválidos. Una escritura visible durante una presentación devuelve `SK_BUSY`. El ajuste exige dimensiones de destino positivas y deja intacto el parámetro de salida si falla.
 
 Ejecuta `ctest --test-dir build -R raster --output-on-failure` después de compilar con pruebas activadas. El [conjunto de pruebas](../tests/raster.c) cubre los giros, las dimensiones extremas, el solapamiento, los dos filtros y los 256 valores de entrada del tramado.
+
+## Escalado de grises y SVG
+
+`sk_vector.h` forma parte del núcleo:
+
+- `sk_scale_gray` reescala un mapa de grises a memoria propia: promedio por área al reducir y bilineal al ampliar.
+- `sk_svg_render` dibuja un SVG (hasta 1 MiB y 2048 × 2048) en dos planos, gris y cobertura, conservando la proporción y centrado. Usa [nanosvg](../third_party/nanosvg/SOURCE) (licencia zlib).

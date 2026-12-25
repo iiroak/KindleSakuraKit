@@ -26,6 +26,11 @@ int sk_text_measure(sk_font *font, const char *utf8, sk_text_metrics *out);
 int sk_text_draw(sk_surface *s, sk_font *font, const char *utf8,
                  int32_t x, int32_t baseline, uint8_t gray);
 
+/* Nonzero if the font maps the codepoint, for choosing a fallback font. */
+int sk_text_has(const sk_font *font, uint32_t codepoint);
+/* Pixels from the top of a line to its baseline, and between baselines. */
+int sk_text_line(const sk_font *font, int32_t *ascender, int32_t *height);
+
 #ifdef __cplusplus
 }
 #endif

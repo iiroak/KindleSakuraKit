@@ -103,6 +103,12 @@ int main(int argc, char **argv)
     sk_font *f = sk_text_open(argv[1], 32);
     assert(f);
     validation(f);
+    int32_t ascender = 0, height = 0;
+    assert(sk_text_has(f, 'A') && !sk_text_has(f, 0xe000 + 0x1f00));
+    assert(!sk_text_has(NULL, 'A'));
+    assert(sk_text_line(f, &ascender, &height) == SK_OK);
+    assert(ascender > 0 && ascender <= height);
+    assert(sk_text_line(f, NULL, &height) == SK_INVALID);
     assert(measure(f, "AV").advance < measure(f, "A").advance + measure(f, "V").advance);
     assert(measure(f, "ffi").glyphs < 3);
     assert(measure(f, "e\xcc\x81").advance == measure(f, "é").advance);

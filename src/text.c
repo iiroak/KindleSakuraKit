@@ -250,3 +250,16 @@ int sk_text_draw(sk_surface *s, sk_font *f, const char *text,
     if (!s) return SK_INVALID;
     return run(f, text, NULL, s, x, baseline, gray);
 }
+
+int sk_text_has(const sk_font *f, uint32_t codepoint)
+{
+    return f && FT_Get_Char_Index(f->face, codepoint) != 0;
+}
+
+int sk_text_line(const sk_font *f, int32_t *ascender, int32_t *height)
+{
+    if (!f || !ascender || !height) return SK_INVALID;
+    *ascender = (int32_t)((f->face->size->metrics.ascender + 63) >> 6);
+    *height = (int32_t)((f->face->size->metrics.height + 63) >> 6);
+    return SK_OK;
+}
