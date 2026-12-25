@@ -89,5 +89,41 @@ int main(void)
     cadence(1);
     cadence(6);
     cadence(UINT32_MAX);
+
+    /* Test sk_reset, sk_fill_diff and sk_blit_diff */
+    assert(sk_reset(NULL, 128) == SK_INVALID);
+    sk_surface *d = sk_create(8, 6, 4);
+    assert(d);
+    record dr = {.s = d};
+    assert(sk_fill_diff(d, 0, 0, 8, 6, 255) == SK_IDLE);
+    assert(sk_present(d, SK_PAGE, capture, &dr) == SK_OK && dr.mode == SK_CLEAN);
+    assert(sk_fill_diff(d, 0, 0, 8, 6, 255) == SK_IDLE);
+    assert(sk_present(d, SK_UI, capture, &dr) == SK_IDLE);
+    assert(sk_fill_diff(d, 2, 1, 4, 3, 255) == SK_IDLE);
+    assert(sk_fill(d, 3, 2, 2, 1, 100) == SK_OK);
+    assert(sk_present(d, SK_UI, capture, &dr) == SK_OK);
+    /* Only (3,2)-(4,2) should be dirtied by a full-area diff fill back to 255 */
+    assert(sk_fill_diff(d, 0, 0, 8, 6, 255) == SK_OK);
+    assert(sk_present(d, SK_UI, capture, &dr) == SK_OK);
+    assert(dr.area.x == 3 && dr.area.y == 2 && dr.area.width == 2 && dr.area.height == 1);
+
+    uint8_t img[4 * 3];
+    memset(img, 255, sizeof img);
+    assert(sk_blit_diff(d, 1, 1, 4, 3, img, sizeof img, 4) == SK_IDLE);
+    assert(sk_present(d, SK_UI, capture, &dr) == SK_IDLE);
+    img[1 * 4 + 2] = 42;
+    img[2 * 4 + 3] = 77;
+    assert(sk_blit_diff(d, 1, 1, 4, 3, img, sizeof img, 4) == SK_OK);
+    assert(sk_present(d, SK_UI, capture, &dr) == SK_OK);
+    assert(dr.area.x == 3 && dr.area.y == 2 && dr.area.width == 2 && dr.area.height == 2);
+    assert(sk_blit_diff(d, 1, 1, 4, 3, img, sizeof img, 4) == SK_IDLE);
+    assert(sk_blit_diff(d, 0, 0, 4, 3, NULL, 12, 4) == SK_INVALID);
+
+    assert(sk_reset(d, 17) == SK_OK);
+    assert(sk_last_update(d, &area, &mode) == SK_IDLE);
+    assert(sk_pixels(d)[0] == 17 && sk_pixels(d)[8 * 6 - 1] == 17);
+    assert(sk_present(d, SK_PAGE, capture, &dr) == SK_OK && dr.mode == SK_CLEAN);
+    assert(dr.area.x == 0 && dr.area.y == 0 && dr.area.width == 8 && dr.area.height == 6);
+    sk_destroy(d);
     return 0;
 }

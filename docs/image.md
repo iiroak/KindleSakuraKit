@@ -23,7 +23,7 @@ La API reconoce el contenido por su firma. Admite entradas de hasta 32 MiB, lado
 |---|---|
 | JPEG | Decodificación a gris con reducción nativa 1, ½, ¼ o ⅛. Se elige la mayor reducción que cubre el ajuste proporcional. Se rechazan CMYK, YCCK y advertencias del decodificador. |
 | PNG | Decodificación en gris de tamaño original, componiendo transparencias sobre blanco. El presupuesto debe admitir la imagen entera. |
-| WebP | Imágenes estáticas, reducción de resolución y búfer temporal RGBA externo de cuatro bytes por píxel. Composición sobre blanco y compactación en el mismo bloque. |
+| WebP | Imágenes estáticas, reducción de resolución y búfer temporal externo (`MODE_RGB` de 3 bytes/px sin alfa, `MODE_RGBA` de 4 bytes/px con alfa). Composición sobre blanco cuando procede y compactación en el mismo bloque. |
 
 El presupuesto de una vista previa puede sacrificar detalle para el zoom. Conservar el archivo original y pedir otra decodificación con una ventana mayor al ampliar. La utilidad no aplica EXIF automáticamente.
 

@@ -57,6 +57,20 @@ static void invalidate(sk_surface *s, sk_rect r)
                                      larger(d.y + d.height, r.y + r.height));
 }
 
+int sk_reset(sk_surface *s, uint8_t gray)
+{
+    if (!s) return SK_INVALID;
+    if (s->busy) return SK_BUSY;
+    size_t size = (size_t)s->width * s->height;
+    memset(s->pixels, gray, size);
+    s->turns = 0;
+    s->dirty = (sk_rect){0, 0, s->width, s->height};
+    s->last_area = (sk_rect){0};
+    s->last_mode = 0;
+    s->first = 1;
+    return SK_OK;
+}
+
 int sk_fill(sk_surface *s, int32_t x, int32_t y, uint32_t width, uint32_t height,
             uint8_t gray)
 {
@@ -65,8 +79,35 @@ int sk_fill(sk_surface *s, int32_t x, int32_t y, uint32_t width, uint32_t height
     sk_rect r = clip(s, x, y, width, height);
     if (!r.width) return SK_IDLE;
     for (uint32_t row = 0; row < r.height; ++row)
-        memset(s->pixels + (r.y + row) * s->width + r.x, gray, r.width);
+        memset(s->pixels + (size_t)(r.y + row) * s->width + r.x, gray, r.width);
     invalidate(s, r);
+    return SK_OK;
+}
+
+int sk_fill_diff(sk_surface *s, int32_t x, int32_t y, uint32_t width, uint32_t height,
+                 uint8_t gray)
+{
+    if (!s) return SK_INVALID;
+    if (s->busy) return SK_BUSY;
+    sk_rect r = clip(s, x, y, width, height);
+    if (!r.width) return SK_IDLE;
+    uint32_t min_x = UINT32_MAX, min_y = UINT32_MAX, max_x = 0, max_y = 0;
+    for (uint32_t row = 0; row < r.height; ++row) {
+        uint32_t py = r.y + row;
+        uint8_t *dst = s->pixels + (size_t)py * s->width + r.x;
+        for (uint32_t col = 0; col < r.width; ++col) {
+            if (dst[col] != gray) {
+                dst[col] = gray;
+                uint32_t px = r.x + col;
+                if (px < min_x) min_x = px;
+                if (px + 1 > max_x) max_x = px + 1;
+                if (py < min_y) min_y = py;
+                if (py + 1 > max_y) max_y = py + 1;
+            }
+        }
+    }
+    if (!max_x) return SK_IDLE;
+    invalidate(s, (sk_rect){min_x, min_y, max_x - min_x, max_y - min_y});
     return SK_OK;
 }
 
@@ -82,9 +123,40 @@ int sk_blit(sk_surface *s, int32_t x, int32_t y, uint32_t width, uint32_t height
         return SK_INVALID;
     size_t offset = (size_t)((int64_t)r.y - y) * stride + (size_t)((int64_t)r.x - x);
     for (uint32_t row = 0; row < r.height; ++row)
-        memcpy(s->pixels + (r.y + row) * s->width + r.x,
+        memcpy(s->pixels + (size_t)(r.y + row) * s->width + r.x,
                src + offset + (size_t)row * stride, r.width);
     invalidate(s, r);
+    return SK_OK;
+}
+
+int sk_blit_diff(sk_surface *s, int32_t x, int32_t y, uint32_t width, uint32_t height,
+                 const uint8_t *src, size_t size, uint32_t stride)
+{
+    if (!s) return SK_INVALID;
+    if (s->busy) return SK_BUSY;
+    sk_rect r = clip(s, x, y, width, height);
+    if (!r.width) return SK_IDLE;
+    if (!src || stride < width || size < width || height - 1 > (size - width) / stride)
+        return SK_INVALID;
+    size_t offset = (size_t)((int64_t)r.y - y) * stride + (size_t)((int64_t)r.x - x);
+    uint32_t min_x = UINT32_MAX, min_y = UINT32_MAX, max_x = 0, max_y = 0;
+    for (uint32_t row = 0; row < r.height; ++row) {
+        uint32_t py = r.y + row;
+        uint8_t *dst = s->pixels + (size_t)py * s->width + r.x;
+        const uint8_t *in = src + offset + (size_t)row * stride;
+        for (uint32_t col = 0; col < r.width; ++col) {
+            if (dst[col] != in[col]) {
+                dst[col] = in[col];
+                uint32_t px = r.x + col;
+                if (px < min_x) min_x = px;
+                if (px + 1 > max_x) max_x = px + 1;
+                if (py < min_y) min_y = py;
+                if (py + 1 > max_y) max_y = py + 1;
+            }
+        }
+    }
+    if (!max_x) return SK_IDLE;
+    invalidate(s, (sk_rect){min_x, min_y, max_x - min_x, max_y - min_y});
     return SK_OK;
 }
 

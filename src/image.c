@@ -93,26 +93,35 @@ static sk_image *webp_gray(const uint8_t *data, size_t n, unsigned vw, unsigned 
     unsigned d = divisor(w, h, vw, vh);
     w = (w + d - 1) / d;
     h = (h + d - 1) / d;
-    sk_image *im = allocate(w, h, budget, 4);
+    int has_alpha = cfg.input.has_alpha;
+    size_t channels = has_alpha ? 4u : 3u;
+    sk_image *im = allocate(w, h, budget, channels);
     if (!im) return NULL;
     cfg.options.use_scaling = d != 1;
     cfg.options.scaled_width = (int)w;
     cfg.options.scaled_height = (int)h;
-    cfg.output.colorspace = MODE_RGBA;
+    cfg.output.colorspace = has_alpha ? MODE_RGBA : MODE_RGB;
     cfg.output.is_external_memory = 1;
     cfg.output.u.RGBA.rgba = im->data;
-    cfg.output.u.RGBA.stride = (int)(4 * w);
-    cfg.output.u.RGBA.size = im->view.size * 4;
+    cfg.output.u.RGBA.stride = (int)(channels * w);
+    cfg.output.u.RGBA.size = im->view.size * channels;
     VP8StatusCode status = WebPDecode(data, n, &cfg);
     WebPFreeDecBuffer(&cfg.output);
     if (status != VP8_STATUS_OK) {
         free(im);
         return NULL;
     }
-    for (size_t i = 0; i < im->view.size; ++i) {
-        const uint8_t *c = im->data + i * 4;
-        unsigned gray = (77u * c[0] + 150u * c[1] + 29u * c[2] + 128) >> 8;
-        im->data[i] = (uint8_t)((gray * c[3] + 255u * (255 - c[3]) + 127) / 255);
+    if (has_alpha) {
+        for (size_t i = 0; i < im->view.size; ++i) {
+            const uint8_t *c = im->data + i * 4;
+            unsigned gray = (77u * c[0] + 150u * c[1] + 29u * c[2] + 128u) >> 8;
+            im->data[i] = (uint8_t)((gray * c[3] + 255u * (255u - c[3]) + 127u) / 255u);
+        }
+    } else {
+        for (size_t i = 0; i < im->view.size; ++i) {
+            const uint8_t *c = im->data + i * 3;
+            im->data[i] = (uint8_t)((77u * c[0] + 150u * c[1] + 29u * c[2] + 128u) >> 8);
+        }
     }
     sk_image *compact = realloc(im, sizeof(*im) + im->view.size);
     if (compact) im = compact;

@@ -109,6 +109,18 @@ int main(int argc, char **argv)
     assert(measure(f, "لا").glyphs == 1);
     clip(f);
     antialias(f);
+    /* Verify repeated measure/draw via the glyph cache yields identical output. */
+    sk_surface *s1 = sk_create(128, 64, 0), *s2 = sk_create(128, 64, 0);
+    assert(s1 && s2);
+    sk_text_metrics m1 = measure(f, "Kindle");
+    sk_text_metrics m2 = measure(f, "Kindle");
+    assert(m1.advance == m2.advance && m1.left == m2.left && m1.top == m2.top &&
+           m1.width == m2.width && m1.height == m2.height && m1.glyphs == m2.glyphs);
+    assert(sk_text_draw(s1, f, "Kindle", 4, 40, 0) == SK_OK);
+    assert(sk_text_draw(s2, f, "Kindle", 4, 40, 0) == SK_OK);
+    assert(!memcmp(sk_pixels(s1), sk_pixels(s2), 128 * 64));
+    sk_destroy(s1);
+    sk_destroy(s2);
     sk_text_close(f);
     return 0;
 }
