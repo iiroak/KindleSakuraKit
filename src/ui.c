@@ -238,7 +238,7 @@ static int draw_bitmap_text(sk_surface *s, const sk_theme *th, sk_rect r,
         for (uint32_t cx = 0; cx < 5; ++cx) {
             uint8_t bits = cols[cx];
             for (uint32_t cy = 0; cy < 7; ++cy) {
-                if ((bits >> cy) & 1u) {
+                if (((unsigned)bits >> cy) & 1u) {
                     int rc = sk_fill_diff(s, (int32_t)(gx + cx * sc),
                                           (int32_t)(start_y + cy * sc), sc, sc, gray);
                     if (rc < 0) return rc;

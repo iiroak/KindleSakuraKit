@@ -6,8 +6,8 @@ Este documento compara mantener el sistema de interfaz propio (`sk_ui`) frente a
 
 | Métrica | Linux x86-64 (`Release`) | ARMv7 musl (`MinSizeRel`) |
 |---|---:|---:|
-| `ui.c.o` (`text` + `data` + `bss`) | 13,265 + 1,488 + 0 = **14,753 B** | *Pendiente de rellenar tras `build-arm.sh`* |
-| `libsakurakit.a` completa (11 módulos) | **64.7 KiB** en disco | *Pendiente de rellenar tras `build-arm.sh`* |
+| `ui.c.o` (`text` + `data` + `bss`) | 13,265 + 1,488 + 0 = **14,753 B** | 7,140 + 720 + 0 = **7,860 B** |
+| `libsakurakit.a` completa (11 módulos) | **64.7 KiB** en disco | **54.7 KiB** en disco |
 | Asignaciones heap por dibujo de widget | **0** | **0** |
 | Dependencias obligatorias | Ninguna (C11 puro) | Ninguna (C11 puro) |
 

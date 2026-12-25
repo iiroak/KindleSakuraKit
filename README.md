@@ -13,6 +13,13 @@ El núcleo incluye superficies grises, presentación por regiones, una política
 | Decodificar JPEG, PNG y WebP | [Imágenes](docs/image.md) |
 | Medir y dibujar texto UTF-8 | [Tipografía](docs/text.md) |
 | Calcular celdas visibles, detectar toques en listas y actualizar barras de progreso | [Disposición y progreso](include/sk_layout.h) |
+| Seleccionar perfiles de resolución, DPI y memoria objetivo | [Perfiles de dispositivos](include/sk_device.h) |
+| Acotar memoria por módulo y cachear recursos con política LRU | [Memoria y caché](docs/memory.md) |
+| Planificar precarga de páginas con cancelación por generación | [Precarga](include/sk_prefetch.h) |
+| Coordinar temporizadores y tareas cooperativas sin sondeo continuo | [Bucle de eventos](docs/power.md) |
+| Simular batería, luz frontal, temperatura, suspensión y recuperación | [Energía](docs/power.md) |
+| Dibujar temas, layouts, foco, botones, sliders, diálogos, menús y teclado virtual | [Interfaz E-Ink](docs/ui.md) y [evaluación frente a LVGL](docs/ui-architecture.md) |
+| Ejecutar aplicaciones de demostración independientes | [Visor](examples/demo_viewer.c), [tareas](examples/demo_tasks.c), [biblioteca](examples/demo_library.c) y [diagnóstico](examples/demo_diag.c) |
 
 ## Probar en Linux
 
@@ -76,7 +83,7 @@ rtk proxy ./scripts/test-arm.sh
 
 La compilación requiere Git, Docker y acceso a la revisión fijada de [FBInk](https://github.com/NiLuJe/FBInk/tree/c5235d1ba7d6b939924cca2508ec91f2e15eec03). Se puede proporcionar un checkout limpio de esa revisión en FBINK_DIR. El script usa una imagen de compilación cruzada fijada por digest y ejecuta la compilación sin red. Solo necesita los archivos del perfil mínimo de FBInk para Kindle. El SDK queda en `build-arm/sdk`, con cabeceras, bibliotecas estáticas, licencias y la demo `bin/sk-grays`.
 
-La segunda orden requiere las pruebas de Linux y qemu-arm en el PATH o la variable QEMU_ARM. Ejecuta el núcleo, simulador de panel, gestos, raster, disposición, adaptador simulado, SakuraBench y la lista de Rust. Compara la lista de Rust byte a byte con el resultado de Linux. La compilación ARM del SDK usa musl y enlace estático, con las herramientas de diagnóstico `sk-grays` y `sakura-bench`. No incorpora las dependencias opcionales de escritorio.
+La segunda orden requiere las pruebas de Linux y qemu-arm en el PATH o la variable QEMU_ARM. Ejecuta el núcleo, simulador de panel, gestos, raster, disposición, perfiles, memoria, precarga, bucle de eventos, energía, interfaz E-Ink, adaptador simulado, SakuraBench y la lista de Rust. Compara la lista de Rust byte a byte con el resultado de Linux. La compilación ARM del SDK usa musl y enlace estático, con las herramientas de diagnóstico `sk-grays`, `sakura-bench` y las cuatro demos (`sk-demo-viewer`, `sk-demo-tasks`, `sk-demo-library`, `sk-demo-diag`). No incorpora las dependencias opcionales de escritorio.
 
 ### LuaJIT en ARM
 
