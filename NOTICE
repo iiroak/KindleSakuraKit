@@ -1,0 +1,15 @@
+KindleSakuraKit
+Copyright (c) 2026 KindleSakuraKit Contributors
+
+KindleSakuraKit is licensed under the GNU General Public License, version 3 only
+(GPL-3.0-only). See LICENSE for the complete license.
+
+Additional term under section 7(b) of GPLv3
+
+When conveying this software or a work containing it, preserve the two
+attribution lines above in the covered material or in the Appropriate
+Legal Notices displayed by the work containing it.
+
+Optional Kindle builds use FBInk by NiLuJe and contributors, GPL-3.0-or-later.
+https://github.com/NiLuJe/FBInk
+Preserve upstream notices when redistributing the combined build.
