@@ -48,9 +48,15 @@ rtk proxy cmp build/list.pgm build-sdl/copia.pgm
 | Alternar tramado de 16 tonos | `D` |
 | Alternar marcador con un refresco localizado | `M` |
 | Limpieza completa | Intro o mantener pulsado |
+| Mostrar/ocultar bordes de región y modo | `O` (o `--overlay`) |
 | Guardar en la ruta de captura o en `sakura-emu.pgm` | `S` |
 | Salir | Escape o cerrar la ventana |
 
-`--size` acepta de 128 a 4096 píxeles por lado. El valor predeterminado es 1272 × 1696. `--interval` acepta de 0 a 10000 pasos de página y por defecto vale 6. Cero desactiva la limpieza periódica. `--ghost` conserva en las zonas actualizadas del 0 al 100 % del gris anterior hasta la próxima limpieza. Su valor inicial es cero. Esta mezcla sirve para visualizar residuos artificiales. La duración y los residuos reales del panel requieren pruebas físicas.
+`--profile <id>` aplica la resolución e intervalo de un perfil de `sk_device_find` (`pw12`, `pw11`, `basic11`, `scribe`, `small`). `--size` acepta de 128 a 4096 píxeles por lado. El valor predeterminado es 1272 × 1696. `--interval` acepta de 0 a 10000 pasos de página y por defecto vale 6. Cero desactiva la limpieza periódica. `--ghost` conserva en las zonas actualizadas del 0 al 100 % del gris anterior hasta la próxima limpieza. Su valor inicial es cero. Esta mezcla sirve para visualizar residuos artificiales. La duración y los residuos reales del panel requieren pruebas físicas.
+
+## Superposición de regiones y reproducción determinista
+
+- `--overlay` (o la tecla `O`) dibuja un borde de 2 px sobre la textura de SDL3 alrededor de la última región entregada: rojo para `CLEAN`, azul para `PAGE` y verde para `UI`. No modifica `sk_surface` ni `sk_panel`, por lo que `--capture` y `--snapshot` conservan los píxeles exactos del panel.
+- `--replay <archivo>` ejecuta una secuencia determinista en modo oculto usando las marcas de tiempo explícitas del archivo (sin depender de `SDL_GetTicks`) y guarda el resultado final si se indica `--capture`. Se admiten comentarios `#`, líneas vacías y las órdenes `DOWN <id> <x> <y> <ms>`, `MOVE <id> <x> <y> <ms>`, `UP <id> <x> <y> <ms>`, `TICK <ms>`, `CANCEL <ms>` y `KEY <LEFT|RIGHT|SPACE|RETURN|PLUS|MINUS|0|R|D|M|O>`. Cualquier línea inválida o archivo inexistente termina con código distinto de cero.
 
 La integración sigue las API de [presentación lógica](https://wiki.libsdl.org/SDL3/SDL_SetRenderLogicalPresentation), [conversión de coordenadas de ratón y dedos en SDL 3.4.0](https://github.com/libsdl-org/SDL/blob/release-3.4.0/src/render/SDL_render.c#L2861-L2897), [escritura de regiones en la textura](https://wiki.libsdl.org/SDL3/SDL_LockTexture) y [espera de eventos con plazo](https://wiki.libsdl.org/SDL3/SDL_WaitEventTimeout). La espera usa el tiempo que falta para reconocer una pulsación larga. Si no hay temporizador, se bloquea hasta la siguiente entrada.

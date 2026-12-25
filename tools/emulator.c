@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "sk_device.h"
 #include "sk_input.h"
 #include "sk_panel.h"
 #include "sk_raster.h"
 #include <SDL3/SDL.h>
 #include <ctype.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,8 +22,8 @@ typedef struct {
     int w, h, page, zoom, pan_x, pan_y, turn;
     int start_x, start_y, start_zoom;
     unsigned ghost, interval;
-    bool marked, dither, dragging, done, test, snapshot;
-    const char *capture, *pgm;
+    bool marked, dither, dragging, done, test, snapshot, overlay;
+    const char *capture, *pgm, *replay;
     uint8_t *loaded;
     sk_gray8 image;
     sk_rect viewport, crop;
@@ -113,31 +115,79 @@ static bool redraw(emulator *e)
            SDL_RenderPresent(e->renderer);
 }
 
-static bool present(emulator *e, int intent)
+static void overlay_color(int mode, uint8_t *r, uint8_t *g, uint8_t *b)
 {
-    if (sk_panel_present(e->panel, e->surface, intent) != SK_OK) return false;
-    sk_rect area;
-    int mode;
-    if (sk_panel_last(e->panel, &area, &mode) != SK_OK) return false;
-    SDL_Rect rect = {(int)area.x, (int)area.y, (int)area.width, (int)area.height};
+    if (mode == SK_CLEAN) {
+        *r = 220; *g = 40; *b = 40;
+    } else if (mode == SK_PAGE) {
+        *r = 40; *g = 100; *b = 220;
+    } else {
+        *r = 30; *g = 160; *b = 70;
+    }
+}
+
+static bool sync_texture(emulator *e, const sk_rect *dirty, int mode, bool full)
+{
+    SDL_Rect rect = full ? (SDL_Rect){0, 0, e->w, e->h}
+                         : (SDL_Rect){(int)dirty->x, (int)dirty->y,
+                                      (int)dirty->width, (int)dirty->height};
     void *dst;
     int pitch;
     if (!SDL_LockTexture(e->texture, &rect, &dst, &pitch)) return false;
     for (int y = 0; y < rect.h; ++y) {
-        const uint8_t *row = sk_panel_pixels(e->panel) + (rect.y + y) * e->w + rect.x;
-        uint8_t *out = (uint8_t *)dst + (size_t)y * pitch;
+        const uint8_t *row = sk_panel_pixels(e->panel) + (size_t)(rect.y + y) * (size_t)e->w + (size_t)rect.x;
+        uint8_t *out = (uint8_t *)dst + (size_t)y * (size_t)pitch;
         for (int x = 0; x < rect.w; ++x) {
             out[0] = out[1] = out[2] = row[x];
             out[3] = 255;
             out += 4;
         }
     }
+    if (e->overlay && dirty->width && dirty->height) {
+        uint8_t r, g, b;
+        overlay_color(mode, &r, &g, &b);
+        int x0 = (int)dirty->x - rect.x;
+        int y0 = (int)dirty->y - rect.y;
+        int x1 = x0 + (int)dirty->width;
+        int y1 = y0 + (int)dirty->height;
+        int thick = 2;
+        for (int y = y0; y < y1; ++y) {
+            if (y < 0 || y >= rect.h) continue;
+            bool horiz = y < y0 + thick || y >= y1 - thick;
+            uint8_t *out = (uint8_t *)dst + (size_t)y * (size_t)pitch;
+            for (int x = x0; x < x1; ++x) {
+                if (x < 0 || x >= rect.w) continue;
+                if (horiz || x < x0 + thick || x >= x1 - thick) {
+                    uint8_t *p = out + (size_t)x * 4;
+                    p[0] = r; p[1] = g; p[2] = b; p[3] = 255;
+                }
+            }
+        }
+    }
     SDL_UnlockTexture(e->texture);
+    return true;
+}
+
+static bool refresh_overlay(emulator *e)
+{
+    sk_rect area = {0};
+    int mode = SK_UI;
+    if (sk_panel_last(e->panel, &area, &mode) == SK_IDLE) return true;
+    return sync_texture(e, &area, mode, true) && redraw(e);
+}
+
+static bool present(emulator *e, int intent)
+{
+    if (sk_panel_present(e->panel, e->surface, intent) != SK_OK) return false;
+    sk_rect area;
+    int mode;
+    if (sk_panel_last(e->panel, &area, &mode) != SK_OK) return false;
+    if (!sync_texture(e, &area, mode, e->overlay)) return false;
 
     char status[160];
-    snprintf(status, sizeof status, "KindleSakuraKit | %dx%d | %d/%d | %s %dx%d | %d%% | ghost %u%%",
+    snprintf(status, sizeof status, "KindleSakuraKit | %dx%d | %d/%d | %s %ux%u | %d%% | ghost %u%%",
              e->w, e->h, e->page + 1, e->pgm ? 1 : 3, mode == SK_CLEAN ? "CLEAN" : mode == SK_PAGE ? "PAGE" : "UI",
-             rect.w, rect.h, e->zoom, e->ghost);
+             area.width, area.height, e->zoom, e->ghost);
     return SDL_SetWindowTitle(e->window, status) && redraw(e);
 }
 
@@ -214,11 +264,11 @@ static bool zoom(emulator *e, int percent)
     return draw(e, SK_UI);
 }
 
-static bool gesture(emulator *e, int action, uint64_t id, int x, int y)
+static bool gesture_at(emulator *e, int action, uint64_t id, int x, int y, uint64_t ms)
 {
     sk_gesture g;
     int status = sk_input_feed(e->input, action, id, clamp(x, e->w - 1), clamp(y, e->h - 1),
-                               SDL_GetTicks(), &g);
+                               ms, &g);
     /* Ignore excess fingers or the end of a contact lost on focus change. */
     if (status == SK_INVALID) return true;
     if (action == SK_INPUT_DOWN) {
@@ -261,6 +311,11 @@ static bool gesture(emulator *e, int action, uint64_t id, int x, int y)
     return draw(e, SK_UI);
 }
 
+static bool gesture(emulator *e, int action, uint64_t id, int x, int y)
+{
+    return gesture_at(e, action, id, x, y, SDL_GetTicks());
+}
+
 static bool save(emulator *e, const char *path)
 {
     struct stat input, output;
@@ -291,6 +346,9 @@ static bool key(emulator *e, SDL_Keycode code)
         e->marked = !e->marked;
         marker(e);
         return present(e, SK_UI);
+    case SDLK_O:
+        e->overlay = !e->overlay;
+        return refresh_overlay(e);
     case SDLK_S: return save(e, e->capture ? e->capture : "sakura-emu.pgm");
     default: break;
     }
@@ -387,6 +445,85 @@ static bool self_test(emulator *e)
     return true;
 }
 
+static bool replay_key(emulator *e, const char *name)
+{
+    if (!strcmp(name, "LEFT")) return key(e, SDLK_LEFT);
+    if (!strcmp(name, "RIGHT")) return key(e, SDLK_RIGHT);
+    if (!strcmp(name, "SPACE")) return key(e, SDLK_SPACE);
+    if (!strcmp(name, "RETURN")) return key(e, SDLK_RETURN);
+    if (!strcmp(name, "PLUS")) return key(e, SDLK_PLUS);
+    if (!strcmp(name, "MINUS")) return key(e, SDLK_MINUS);
+    if (!strcmp(name, "0")) return key(e, SDLK_0);
+    if (!strcmp(name, "R")) return key(e, SDLK_R);
+    if (!strcmp(name, "D")) return key(e, SDLK_D);
+    if (!strcmp(name, "M")) return key(e, SDLK_M);
+    if (!strcmp(name, "O")) return key(e, SDLK_O);
+    return false;
+}
+
+static bool run_replay(emulator *e)
+{
+    FILE *f = fopen(e->replay, "r");
+    if (!f) {
+        fprintf(stderr, "Cannot open replay trace %s\n", e->replay);
+        return false;
+    }
+    char line[256];
+    unsigned lineno = 0;
+    bool ok = true;
+    while (ok && fgets(line, sizeof line, f)) {
+        ++lineno;
+        size_t len = strlen(line);
+        if (len == sizeof line - 1 && line[len - 1] != '\n') {
+            ok = false;
+            break;
+        }
+        char *p = line;
+        while (*p && isspace((unsigned char)*p)) ++p;
+        if (!*p || *p == '#') continue;
+        char cmd[16];
+        int used = 0;
+        if (sscanf(p, "%15s%n", cmd, &used) != 1) {
+            ok = false;
+            break;
+        }
+        const char *rest = p + used;
+        char extra;
+        if (!strcmp(cmd, "DOWN") || !strcmp(cmd, "MOVE") || !strcmp(cmd, "UP")) {
+            uint64_t id = 0, ms = 0;
+            int x = 0, y = 0;
+            if (sscanf(rest, "%" SCNu64 " %d %d %" SCNu64 " %c", &id, &x, &y, &ms, &extra) != 4) {
+                ok = false;
+                break;
+            }
+            int action = !strcmp(cmd, "DOWN") ? SK_INPUT_DOWN :
+                         !strcmp(cmd, "MOVE") ? SK_INPUT_MOVE : SK_INPUT_UP;
+            ok = gesture_at(e, action, id, x, y, ms);
+        } else if (!strcmp(cmd, "TICK") || !strcmp(cmd, "CANCEL")) {
+            uint64_t ms = 0;
+            if (sscanf(rest, "%" SCNu64 " %c", &ms, &extra) != 1) {
+                ok = false;
+                break;
+            }
+            int action = !strcmp(cmd, "TICK") ? SK_INPUT_TICK : SK_INPUT_CANCEL;
+            ok = gesture_at(e, action, 0, 0, 0, ms);
+        } else if (!strcmp(cmd, "KEY")) {
+            char kname[16];
+            if (sscanf(rest, "%15s %c", kname, &extra) != 1) {
+                ok = false;
+                break;
+            }
+            ok = replay_key(e, kname);
+        } else {
+            ok = false;
+        }
+    }
+    if (ferror(f)) ok = false;
+    fclose(f);
+    if (!ok) fprintf(stderr, "Replay failed at line %u of %s\n", lineno, e->replay);
+    return ok;
+}
+
 static bool run(emulator *e)
 {
     e->surface = sk_create(e->w, e->h, e->interval);
@@ -395,7 +532,8 @@ static bool run(emulator *e)
     if (!e->surface || !e->panel || !e->input) return false;
     int size = e->w > e->h ? e->w : e->h;
     int scale = size > 800 ? 800 : size;
-    SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | (e->test || e->snapshot ? SDL_WINDOW_HIDDEN : 0);
+    SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE |
+                            (e->test || e->snapshot || e->replay ? SDL_WINDOW_HIDDEN : 0);
     if (!SDL_CreateWindowAndRenderer("KindleSakuraKit", e->w * scale / size, e->h * scale / size,
                                      flags, &e->window, &e->renderer)) return false;
     if (!SDL_SetRenderLogicalPresentation(e->renderer, e->w, e->h,
@@ -404,6 +542,7 @@ static bool run(emulator *e)
                                    SDL_TEXTUREACCESS_STREAMING, e->w, e->h);
     if (!e->texture || !turn_page(e, 0)) return false;
     if (e->snapshot) return save(e, e->capture);
+    if (e->replay) return run_replay(e) && (!e->capture || save(e, e->capture));
     if (e->test && !self_test(e)) return false;
     while (!e->done) {
         uint32_t delay = sk_input_timeout(e->input, SDL_GetTicks());
@@ -433,8 +572,18 @@ static bool options(emulator *e, int argc, char **argv)
             e->test = true;
             continue;
         }
+        if (!strcmp(name, "--overlay")) {
+            e->overlay = true;
+            continue;
+        }
         if (++i == argc) return false;
-        if (!strcmp(name, "--size")) {
+        if (!strcmp(name, "--profile")) {
+            const sk_device_profile *dp = sk_device_find(argv[i]);
+            if (!dp) return false;
+            e->w = (int)dp->width;
+            e->h = (int)dp->height;
+            e->interval = dp->default_interval;
+        } else if (!strcmp(name, "--size")) {
             unsigned w, h;
             if (!number(argv[i], 'x', 4096, &w) || w < 128 ||
                 !number(strchr(argv[i], 'x') + 1, 0, 4096, &h) || h < 128) return false;
@@ -447,21 +596,26 @@ static bool options(emulator *e, int argc, char **argv)
         } else if (!strcmp(name, "--pgm")) {
             if (e->pgm) return false;
             e->pgm = argv[i];
+        } else if (!strcmp(name, "--replay")) {
+            if (e->replay) return false;
+            e->replay = argv[i];
         } else if (!strcmp(name, "--capture") || !strcmp(name, "--snapshot")) {
             if (e->capture) return false;
             e->snapshot = !strcmp(name, "--snapshot");
             e->capture = argv[i];
         } else return false;
     }
-    return !(e->test && (e->snapshot || e->pgm));
+    return !(e->test && (e->snapshot || e->pgm || e->replay)) &&
+           !(e->replay && e->snapshot);
 }
 
 int main(int argc, char **argv)
 {
     emulator e = {.w = 1272, .h = 1696, .interval = 6};
     if (!options(&e, argc, argv)) {
-        fputs("sakura-emu [--size WxH] [--ghost 0..100] [--interval 0..10000] "
-              "[--pgm page.pgm] [--capture image.pgm | --snapshot image.pgm] [--self-test]\n", stderr);
+        fputs("sakura-emu [--profile ID] [--size WxH] [--ghost 0..100] [--interval 0..10000] "
+              "[--overlay] [--pgm page.pgm] [--replay trace.txt] "
+              "[--capture image.pgm | --snapshot image.pgm] [--self-test]\n", stderr);
         return 2;
     }
     if (e.pgm && !load_page(&e)) {

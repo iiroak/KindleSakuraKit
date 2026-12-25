@@ -39,5 +39,28 @@ if(SK_SDL)
             ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_RENDER_DRIVER=software")
         add_test(NAME sdl-invalid-size COMMAND sakura-emu --size 1272x1696x)
         set_tests_properties(sdl-invalid-size PROPERTIES TIMEOUT 5 WILL_FAIL TRUE)
+        add_test(NAME sdl-profile-invalid COMMAND sakura-emu --profile desconocido)
+        set_tests_properties(sdl-profile-invalid PROPERTIES TIMEOUT 5 WILL_FAIL TRUE)
+        set(replay_trace "${CMAKE_CURRENT_BINARY_DIR}/sdl-replay.txt")
+        file(WRITE "${replay_trace}"
+            "# Deterministic tap, UI toggle, hold and overlay check\n"
+            "DOWN 1 450 400 10\n"
+            "UP 1 450 400 60\n"
+            "KEY M\n"
+            "KEY O\n"
+            "DOWN 2 100 100 100\n"
+            "TICK 650\n"
+            "UP 2 100 100 700\n")
+        add_test(NAME sdl-replay-a COMMAND sakura-emu --profile small --ghost 20
+            --replay "${replay_trace}" --capture "${CMAKE_CURRENT_BINARY_DIR}/sdl-replay-a.pgm")
+        add_test(NAME sdl-replay-b COMMAND sakura-emu --profile small --ghost 20
+            --replay "${replay_trace}" --capture "${CMAKE_CURRENT_BINARY_DIR}/sdl-replay-b.pgm")
+        add_test(NAME sdl-replay-check COMMAND "${CMAKE_COMMAND}" -E compare_files
+            "${CMAKE_CURRENT_BINARY_DIR}/sdl-replay-a.pgm"
+            "${CMAKE_CURRENT_BINARY_DIR}/sdl-replay-b.pgm")
+        set_tests_properties(sdl-replay-a sdl-replay-b PROPERTIES TIMEOUT 15
+            ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_RENDER_DRIVER=software"
+            FIXTURES_SETUP replay_out)
+        set_tests_properties(sdl-replay-check PROPERTIES FIXTURES_REQUIRED replay_out)
     endif()
 endif()
