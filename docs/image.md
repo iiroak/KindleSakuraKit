@@ -17,13 +17,14 @@ La utilidad escribe una imagen PGM y muestra en JSON las dimensiones decodificad
 2. Obtener la vista prestada con `sk_image_view`. Elegir la región de origen y dibujarla con [sk_raster_fit y sk_raster_draw](raster.md). El cliente decide cuándo refrescar el destino.
 3. Liberar con `sk_image_destroy`. La vista caduca al liberar la imagen. Se puede liberar antes de presentar la superficie dibujada.
 
-La API reconoce el contenido por su firma. Admite entradas de hasta 32 MiB, lados de hasta 32768 píxeles y hasta 48 × 1024² píxeles de origen. El búfer de salida del decodificador tiene un techo de 48 MiB. La utilidad solicita 16 MiB por defecto. Estos límites no incluyen los bytes de entrada, superficies de destino, memoria interna de los códecs ni el resto de la aplicación. Un presupuesto insuficiente devuelve error.
+La API reconoce el contenido por su firma. Admite entradas de hasta 32 MiB, lados de hasta 65535 píxeles y hasta 48 × 1024² píxeles de origen. El búfer de salida del decodificador tiene un techo de 48 MiB. La utilidad solicita 16 MiB por defecto. Estos límites no incluyen los bytes de entrada, superficies de destino, memoria interna de los códecs ni el resto de la aplicación. Un presupuesto insuficiente devuelve error.
 
 | Códec | Tratamiento |
 |---|---|
-| JPEG | Decodificación a gris con reducción nativa 1, ½, ¼ o ⅛. Se elige la mayor reducción que cubre el ajuste proporcional. Se rechazan CMYK, YCCK y advertencias del decodificador. |
+| JPEG | Decodificación a gris con reducción nativa 1, ½, ¼ o ⅛. Se elige la mayor reducción que cubre el ajuste proporcional. CMYK e YCCK se convierten con las tintas invertidas, como las guarda Adobe. Se rechazan las advertencias del decodificador, salvo las que no afectan a la imagen (bytes sobrantes entre marcadores, versión JFIF o Adobe desconocida). |
 | PNG | Decodificación en gris de tamaño original, componiendo transparencias sobre blanco. El presupuesto debe admitir la imagen entera. |
-| WebP | Imágenes estáticas, reducción de resolución y búfer temporal externo (`MODE_RGB` de 3 bytes/px sin alfa, `MODE_RGBA` de 4 bytes/px con alfa). Composición sobre blanco cuando procede y compactación en el mismo bloque. |
+| WebP | Imágenes estáticas o el primer cuadro de una animación, reducción de resolución y búfer temporal externo (`MODE_RGB` de 3 bytes/px sin alfa, `MODE_RGBA` de 4 bytes/px con alfa). Composición sobre blanco cuando procede y compactación en el mismo bloque. |
+| GIF | Primer cuadro a tamaño original sobre blanco, con o sin entrelazado. |
 
 El presupuesto de una vista previa puede sacrificar detalle para el zoom. Conservar el archivo original y pedir otra decodificación con una ventana mayor al ampliar. La utilidad no aplica EXIF automáticamente.
 

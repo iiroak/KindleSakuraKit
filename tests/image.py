@@ -50,6 +50,22 @@ with tempfile.TemporaryDirectory(prefix="sakura-decode-") as temp:
         layer.save(path, format=fmt, lossless=True)
         _, page = render(path, 16, 16)
         assert page.getpixel((1, 1)) == 255 and page.getpixel((12, 1)) == 0
+    # First frame of what moves, GIF interlaced or not, and inverted CMYK.
+    halves = Image.new("RGB", (16, 16), (255, 255, 255))
+    halves.paste((0, 0, 0), (0, 0, 8, 16))
+    later = [Image.new("RGB", (16, 16), (128, 128, 128))]
+    for name, image, options in [
+            ("gif", halves.quantize(2), {"format": "GIF", "interlace": 0}),
+            ("gif-i", halves.quantize(2), {"format": "GIF", "interlace": 1}),
+            ("webp-a", halves, {"format": "WEBP", "save_all": True, "append_images": later, "lossless": True}),
+            ("cmyk", halves.convert("CMYK"), {"format": "JPEG", "quality": 95})]:
+        path = folder / name
+        image.save(path, **options)
+        _, page = render(path, 16, 16)
+        assert page.getpixel((2, 12)) < 16 and page.getpixel((13, 3)) > 239, name
+        data = path.read_bytes()
+        path.write_bytes(data[:len(data)//2])
+        render(path, 16, 16, error=True)
     path = folder / "large"
     Image.new("L", (1200, 1200)).save(path, format="PNG")
     render(path, 16, 16, "--budget-mib", "1", error=True)
