@@ -8,8 +8,12 @@
 
 #define NANOSVG_IMPLEMENTATION
 #define NANOSVGRAST_IMPLEMENTATION
+/* Third-party code, kept as published. */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wsign-compare"
 #include "../third_party/nanosvg/nanosvg.h"
 #include "../third_party/nanosvg/nanosvgrast.h"
+#pragma GCC diagnostic pop
 
 enum { MAX_SIDE = 16384, MAX_SVG = 1 << 20 };
 
